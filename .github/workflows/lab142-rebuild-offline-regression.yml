@@ -1,11 +1,14 @@
-name: LAB142 rebuild - tests and signed Android delivery
+name: LAB142 permanent V1 - tests and signed Android delivery
 on:
   push:
     branches:
-      - trial/studybook-lab142-rebuild-20261127
+      - trial/studybook-lab142-permanent-v1-20261127
   workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: studybook-permanent-v1-signing
+  cancel-in-progress: false
 jobs:
   verify:
     runs-on: ubuntu-latest
@@ -52,16 +55,17 @@ jobs:
       VITE_STUDYBOOK_TRIAL_130: '1'
       VITE_STUDYBOOK_GEOMETRY_V78: '1'
       WRANGLER_SEND_METRICS: 'false'
-      STUDYBOOK_APPLICATION_ID: it.studybook.ai.lab.trial111
-      STUDYBOOK_VERSION_CODE: '2026114202'
-      STUDYBOOK_VERSION_NAME: 0.3.142-prova.2
+      STUDYBOOK_APPLICATION_ID: it.studybook.ai.lab.trial142
+      STUDYBOOK_VERSION_CODE: '2026114203'
+      STUDYBOOK_VERSION_NAME: 0.3.142-permanent.1
     steps:
-      - name: Require authorized signing configuration
+      - name: Require owner-provisioned permanent backup password
         env:
-          SIGNING_READY: ${{ secrets.STUDYBOOK_SIGNING_KEYSTORE_B64 != '' && secrets.STUDYBOOK_SIGNING_STORE_PASSWORD != '' && secrets.STUDYBOOK_SIGNING_KEY_PASSWORD != '' && secrets.STUDYBOOK_SIGNING_KEY_ALIAS != '' }}
+          SIGNING_PASSWORD: ${{ secrets.STUDYBOOK_SIGNING_V1_PASSWORD }}
         run: |
-          if [ "$SIGNING_READY" != true ]; then
-            echo "::error::Original signing identity is not configured in protected repository secrets. No replacement signer."
+          set -euo pipefail
+          if [ "${#SIGNING_PASSWORD}" -lt 32 ]; then
+            echo "::error::Configure STUDYBOOK_SIGNING_V1_PASSWORD using a random password of at least 32 characters."
             exit 1
           fi
       - uses: actions/checkout@v4
@@ -97,33 +101,65 @@ jobs:
           yes | "$SDKMANAGER" --licenses >/dev/null || true
           "$SDKMANAGER" "platforms;android-36" "build-tools;36.0.0"
           test ! -e android
-          node --input-type=module -e 'import {readFileSync,writeFileSync} from "node:fs"; const p="capacitor.config.json",x=JSON.parse(readFileSync(p,"utf8")); if(x.appId!=="it.studybook.ai.lab")process.exit(1); x.appId="it.studybook.ai.lab.trial111"; x.appName="StudyBook AI Prova 142"; writeFileSync(p,JSON.stringify(x,null,2)+"\n");'
+          node --input-type=module -e 'import {readFileSync,writeFileSync} from "node:fs"; const p="capacitor.config.json",x=JSON.parse(readFileSync(p,"utf8")); if(x.appId!=="it.studybook.ai.lab")process.exit(1); x.appId="it.studybook.ai.lab.trial142"; x.appName="StudyBook AI 142"; writeFileSync(p,JSON.stringify(x,null,2)+"\n");'
           npx --no-install cap add android
           npx --no-install cap sync android
           node scripts/prepare-android.mjs
-          (cd android && chmod +x gradlew && ./gradlew --no-daemon --max-workers=2 assembleDebug)
-      - name: Sign using protected repository signing configuration and verify identity
+          (cd android && chmod +x gradlew && ./gradlew --no-daemon --max-workers=2 assembleRelease)
+      - name: Initialize permanent V1 identity once and verify encrypted recovery
         env:
-          SIGNING_KEYSTORE: ${{ secrets.STUDYBOOK_SIGNING_KEYSTORE_B64 }}
-          SIGNING_STORE_PASSWORD: ${{ secrets.STUDYBOOK_SIGNING_STORE_PASSWORD }}
-          SIGNING_KEY_PASSWORD: ${{ secrets.STUDYBOOK_SIGNING_KEY_PASSWORD }}
-          SIGNING_KEY_ALIAS: ${{ secrets.STUDYBOOK_SIGNING_KEY_ALIAS }}
+          GH_TOKEN: ${{ github.token }}
+          SIGNING_PASSWORD: ${{ secrets.STUDYBOOK_SIGNING_V1_PASSWORD }}
         run: |
           set -euo pipefail
           umask 077
           dir="$(mktemp -d)"
           trap 'rm -rf "$dir"' EXIT
-          printf '%s' "$SIGNING_KEYSTORE" | base64 --decode > "$dir/original.jks"
-          unset SIGNING_KEYSTORE
-          expected=D7BB9315C9C4351872495478610C484725086E2BABBC04BEC65EC823455FBDCC
+          export GNUPGHOME="$dir/gnupg"
+          mkdir -m 700 "$GNUPGHOME"
+          backup_tag=studybook-signing-v1-encrypted
+          alias=studybook-v1
+          # Refuse to overwrite an existing backup or silently replace a signer.
+          if gh release view "$backup_tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release download "$backup_tag" --repo "$GITHUB_REPOSITORY" --pattern 'StudyBook-Signing-V1.p12.gpg' --pattern 'StudyBook-Signing-V1-cert.pem' --pattern 'StudyBook-Signing-V1.sha256' --dir "$dir"
+          else
+            # A missing release is only eligible for creation on this explicitly authorized bootstrap branch.
+            test "$GITHUB_REF" = refs/heads/trial/studybook-lab142-permanent-v1-20261127
+            set +e
+            gh api --include "repos/$GITHUB_REPOSITORY/releases/tags/$backup_tag" > "$dir/lookup" 2>/dev/null
+            rc=$?
+            set -e
+            test "$rc" -ne 0
+            grep -Eq '^HTTP/[^ ]+ 404' "$dir/lookup"
+            set +e
+            git ls-remote --exit-code --tags origin "refs/tags/$backup_tag" >/dev/null
+            rc=$?
+            set -e
+            test "$rc" -eq 2
+            keytool -genkeypair -alias "$alias" -keyalg RSA -keysize 3072 -sigalg SHA256withRSA -validity 10950 -dname 'CN=StudyBook AI Signing V1' -storetype PKCS12 -keystore "$dir/new.p12" -storepass:env SIGNING_PASSWORD -keypass:env SIGNING_PASSWORD
+            keytool -exportcert -rfc -alias "$alias" -keystore "$dir/new.p12" -storepass:env SIGNING_PASSWORD -file "$dir/StudyBook-Signing-V1-cert.pem"
+            printf '%s\n' "$SIGNING_PASSWORD" | gpg --batch --yes --pinentry-mode loopback --passphrase-fd 0 --symmetric --cipher-algo AES256 --s2k-mode 3 --s2k-digest-algo SHA512 --s2k-count 65011712 --output "$dir/StudyBook-Signing-V1.p12.gpg" "$dir/new.p12"
+            (cd "$dir" && sha256sum StudyBook-Signing-V1.p12.gpg StudyBook-Signing-V1-cert.pem > StudyBook-Signing-V1.sha256)
+            printf '%s\n' "$SIGNING_PASSWORD" | gpg --batch --yes --pinentry-mode loopback --passphrase-fd 0 --decrypt --output "$dir/check.p12" "$dir/StudyBook-Signing-V1.p12.gpg"
+            cmp "$dir/new.p12" "$dir/check.p12"
+            gh release create "$backup_tag" "$dir/StudyBook-Signing-V1.p12.gpg" "$dir/StudyBook-Signing-V1-cert.pem" "$dir/StudyBook-Signing-V1.sha256" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title 'StudyBook permanent signing V1 - encrypted backup' --notes 'Encrypted backup and public certificate only. Keep the random recovery password private and separate.' --prerelease
+            rm -f "$dir/new.p12" "$dir/check.p12" "$dir/StudyBook-Signing-V1.p12.gpg" "$dir/StudyBook-Signing-V1-cert.pem" "$dir/StudyBook-Signing-V1.sha256"
+            gh release download "$backup_tag" --repo "$GITHUB_REPOSITORY" --pattern 'StudyBook-Signing-V1.p12.gpg' --pattern 'StudyBook-Signing-V1-cert.pem' --pattern 'StudyBook-Signing-V1.sha256' --dir "$dir"
+          fi
+          (cd "$dir" && sha256sum -c StudyBook-Signing-V1.sha256)
+          printf '%s\n' "$SIGNING_PASSWORD" | gpg --batch --yes --pinentry-mode loopback --passphrase-fd 0 --decrypt --output "$dir/permanent.p12" "$dir/StudyBook-Signing-V1.p12.gpg"
+          keytool -exportcert -rfc -alias "$alias" -keystore "$dir/permanent.p12" -storepass:env SIGNING_PASSWORD -file "$dir/actual-cert.pem"
+          expected="$(openssl x509 -in "$dir/StudyBook-Signing-V1-cert.pem" -outform DER | sha256sum | cut -d' ' -f1 | tr '[:lower:]' '[:upper:]')"
+          actual="$(openssl x509 -in "$dir/actual-cert.pem" -outform DER | sha256sum | cut -d' ' -f1 | tr '[:lower:]' '[:upper:]')"
+          test "$actual" = "$expected"
           signer="$ANDROID_HOME/build-tools/36.0.0/apksigner"
           mkdir -p delivery
           apk=delivery/StudyBook-AI-TRIAL-142.apk
-          "$signer" sign --ks "$dir/original.jks" --ks-key-alias "$SIGNING_KEY_ALIAS" --ks-pass env:SIGNING_STORE_PASSWORD --key-pass env:SIGNING_KEY_PASSWORD --out "$apk" android/app/build/outputs/apk/debug/app-debug.apk
+          "$signer" sign --ks "$dir/permanent.p12" --ks-type PKCS12 --ks-key-alias "$alias" --ks-pass env:SIGNING_PASSWORD --key-pass env:SIGNING_PASSWORD --out "$apk" android/app/build/outputs/apk/release/app-release-unsigned.apk
           "$signer" verify --print-certs "$apk" > "$dir/certificate.txt"
           actual="$(sed -n 's/.*certificate SHA-256 digest: //p' "$dir/certificate.txt" | head -n 1 | tr -d ':[:space:]' | tr '[:lower:]' '[:upper:]')"
           test "$actual" = "$expected"
-          analyzer="$(find "$ANDROID_HOME/cmdline-tools" -name apkanalyzer -type f | head -n 1)"
+          analyzer="$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer"
           test "$("$analyzer" manifest application-id "$apk")" = "$STUDYBOOK_APPLICATION_ID"
           test "$("$analyzer" manifest version-code "$apk")" = "$STUDYBOOK_VERSION_CODE"
           cd delivery
@@ -140,5 +176,5 @@ jobs:
           cd delivery
           sha256sum -c StudyBook-AI-TRIAL-142.sha256
           unzip -tq StudyBook-AI-TRIAL-142.zip
-          tag="studybook-trial142-rebuild-${GITHUB_SHA:0:12}"
-          gh release create "$tag" StudyBook-AI-TRIAL-142.apk StudyBook-AI-TRIAL-142.zip StudyBook-AI-TRIAL-142.sha256 StudyBook-AI-TRIAL-142-IDENTITY.txt --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "StudyBook LAB142 - single 50 percent EPUB" --notes "Signed isolated update. Android device acceptance pending." --prerelease
+          tag="studybook-trial142-permanent-v1-${GITHUB_SHA:0:12}"
+          gh release create "$tag" StudyBook-AI-TRIAL-142.apk StudyBook-AI-TRIAL-142.zip StudyBook-AI-TRIAL-142.sha256 StudyBook-AI-TRIAL-142-IDENTITY.txt --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "StudyBook LAB142 - single 50 percent EPUB" --notes "Signed isolated new application family. Android device acceptance pending." --prerelease
