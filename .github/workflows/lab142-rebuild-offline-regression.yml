@@ -1,4 +1,4 @@
-name: LAB142 rebuild - offline regression
+name: LAB142 rebuild - tests and signed Android delivery
 on:
   push:
     branches:
@@ -22,3 +22,109 @@ jobs:
         run: node .motorlab/regression/scudo360-gate.mjs .motorlab/scudo360-contracts.json lab /tmp/lab142-scudo-report.json
       - name: Build web assets
         run: npm run build
+
+  android:
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    env:
+      VITE_NATIVE_API_BASE: https://studybook-ai-trial124.brunoverlezza.workers.dev
+      VITE_STUDYBOOK_TRIAL_111: '1'
+      VITE_STUDYBOOK_TRIAL_113: '1'
+      VITE_STUDYBOOK_TRIAL_114: '1'
+      VITE_STUDYBOOK_TRIAL_121: '1'
+      VITE_STUDYBOOK_TRIAL_122: '1'
+      VITE_STUDYBOOK_TRIAL_123: '1'
+      VITE_STUDYBOOK_TRIAL_124: '1'
+      VITE_STUDYBOOK_TRIAL_125: '1'
+      VITE_STUDYBOOK_TRIAL_126: '1'
+      VITE_STUDYBOOK_TRIAL_127: '1'
+      VITE_STUDYBOOK_TRIAL_128: '1'
+      VITE_STUDYBOOK_TRIAL_129: '1'
+      VITE_STUDYBOOK_TRIAL_130: '1'
+      VITE_STUDYBOOK_GEOMETRY_V78: '1'
+      WRANGLER_SEND_METRICS: 'false'
+      STUDYBOOK_APPLICATION_ID: it.studybook.ai.lab.trial111
+      STUDYBOOK_VERSION_CODE: '2026114202'
+      STUDYBOOK_VERSION_NAME: 0.3.142-prova.2
+    steps:
+      - name: Require authorized signing configuration
+        env:
+          SIGNING_READY: ${{ secrets.STUDYBOOK_SIGNING_KEYSTORE_B64 != '' && secrets.STUDYBOOK_SIGNING_STORE_PASSWORD != '' && secrets.STUDYBOOK_SIGNING_KEY_PASSWORD != '' && secrets.STUDYBOOK_SIGNING_KEY_ALIAS != '' }}
+        run: |
+          if [ "$SIGNING_READY" != true ]; then
+            echo "::error::Original signing identity is not configured in protected repository secrets. No replacement signer."
+            exit 1
+          fi
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Verify existing Worker contract without paid API requests
+        run: |
+          set -euo pipefail
+          headers="$(mktemp)"
+          curl -sS --max-time 20 -I "$VITE_NATIVE_API_BASE/api/explained/v141" > "$headers"
+          grep -Ei '^HTTP/[^ ]+ 405' "$headers"
+          grep -Eiq '^X-StudyBook-Tail-Contract:[[:space:]]*lab141-endgame-two-repairs-one-pass-v1[[:space:]]*$' "$headers"
+          rm -f "$headers"
+      - name: Compile isolated Android application
+        run: |
+          set -euo pipefail
+          npm install --ignore-scripts --no-audit --no-fund
+          npm run build
+          sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
+          test ! -e android
+          node --input-type=module -e 'import {readFileSync,writeFileSync} from "node:fs"; const p="capacitor.config.json",x=JSON.parse(readFileSync(p,"utf8")); if(x.appId!=="it.studybook.ai.lab")process.exit(1); x.appId="it.studybook.ai.lab.trial111"; x.appName="StudyBook AI Prova 142"; writeFileSync(p,JSON.stringify(x,null,2)+"\n");'
+          npx --no-install cap add android
+          npx --no-install cap sync android
+          node scripts/prepare-android.mjs
+          (cd android && chmod +x gradlew && ./gradlew --no-daemon --max-workers=2 assembleDebug)
+      - name: Sign using protected repository signing configuration and verify identity
+        env:
+          SIGNING_KEYSTORE: ${{ secrets.STUDYBOOK_SIGNING_KEYSTORE_B64 }}
+          SIGNING_STORE_PASSWORD: ${{ secrets.STUDYBOOK_SIGNING_STORE_PASSWORD }}
+          SIGNING_KEY_PASSWORD: ${{ secrets.STUDYBOOK_SIGNING_KEY_PASSWORD }}
+          SIGNING_KEY_ALIAS: ${{ secrets.STUDYBOOK_SIGNING_KEY_ALIAS }}
+        run: |
+          set -euo pipefail
+          umask 077
+          dir="$(mktemp -d)"
+          trap 'rm -rf "$dir"' EXIT
+          printf '%s' "$SIGNING_KEYSTORE" | base64 --decode > "$dir/original.jks"
+          unset SIGNING_KEYSTORE
+          expected=D7BB9315C9C4351872495478610C484725086E2BABBC04BEC65EC823455FBDCC
+          signer="$ANDROID_HOME/build-tools/36.0.0/apksigner"
+          mkdir -p delivery
+          apk=delivery/StudyBook-AI-TRIAL-142.apk
+          "$signer" sign --ks "$dir/original.jks" --ks-key-alias "$SIGNING_KEY_ALIAS" --ks-pass env:SIGNING_STORE_PASSWORD --key-pass env:SIGNING_KEY_PASSWORD --out "$apk" android/app/build/outputs/apk/debug/app-debug.apk
+          "$signer" verify --print-certs "$apk" > "$dir/certificate.txt"
+          actual="$(sed -n 's/.*certificate SHA-256 digest: //p' "$dir/certificate.txt" | head -n 1 | tr -d ':[:space:]' | tr '[:lower:]' '[:upper:]')"
+          test "$actual" = "$expected"
+          analyzer="$(find "$ANDROID_HOME/cmdline-tools" -name apkanalyzer -type f | head -n 1)"
+          test "$("$analyzer" manifest application-id "$apk")" = "$STUDYBOOK_APPLICATION_ID"
+          test "$("$analyzer" manifest version-code "$apk")" = "$STUDYBOOK_VERSION_CODE"
+          cd delivery
+          sha256sum StudyBook-AI-TRIAL-142.apk > StudyBook-AI-TRIAL-142.sha256
+          printf 'source=%s\nappId=%s\nversionCode=%s\nsignerSha256=%s\nandroidDeviceTest=PENDING\n' "$GITHUB_SHA" "$STUDYBOOK_APPLICATION_ID" "$STUDYBOOK_VERSION_CODE" "$expected" > StudyBook-AI-TRIAL-142-IDENTITY.txt
+          zip -q StudyBook-AI-TRIAL-142.zip StudyBook-AI-TRIAL-142.apk StudyBook-AI-TRIAL-142.sha256 StudyBook-AI-TRIAL-142-IDENTITY.txt
+          unzip -tq StudyBook-AI-TRIAL-142.zip
+          sha256sum -c StudyBook-AI-TRIAL-142.sha256
+      - name: Publish verified update
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cd delivery
+          sha256sum -c StudyBook-AI-TRIAL-142.sha256
+          unzip -tq StudyBook-AI-TRIAL-142.zip
+          tag="studybook-trial142-rebuild-${GITHUB_SHA:0:12}"
+          gh release create "$tag" StudyBook-AI-TRIAL-142.apk StudyBook-AI-TRIAL-142.zip StudyBook-AI-TRIAL-142.sha256 StudyBook-AI-TRIAL-142-IDENTITY.txt --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "StudyBook LAB142 - single 50 percent EPUB" --notes "Signed isolated update. Android device acceptance pending." --prerelease
