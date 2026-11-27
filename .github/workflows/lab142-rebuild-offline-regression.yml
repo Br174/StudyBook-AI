@@ -125,6 +125,8 @@ jobs:
           else
             # A missing release is only eligible for creation on this explicitly authorized bootstrap branch.
             test "$GITHUB_REF" = refs/heads/trial/studybook-lab142-permanent-v1-20261127
+            test "$GITHUB_RUN_ATTEMPT" = 1
+            test "$(git log -1 --format=%s)" = 'ci: initialize StudyBook permanent V1 signing (owner approved)'
             set +e
             gh api --include "repos/$GITHUB_REPOSITORY/releases/tags/$backup_tag" > "$dir/lookup" 2>/dev/null
             rc=$?
