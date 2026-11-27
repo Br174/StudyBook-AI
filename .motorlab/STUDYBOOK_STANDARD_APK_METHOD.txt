@@ -12,6 +12,14 @@ MOTORLAB=Usare CORE e Fantastici 20 in affiancamento al motore nativo StudyBook 
 PRECHANGE=Le nuove modifiche rispettano il pre-change report e richiedono approvazione successiva al piano; non usare questa preferenza per saltare il gate.
 PERSISTENCE=Questa istruzione e' conservata nel repository del progetto e va consultata alle riaperture insieme a MOTORLAB_PROJECT_HOOK.txt.
 
+# AGGIORNAMENTO PRIORITARIO — 2026-11-27 — GITHUB ACTIONS
+USER_DECISION=GitHub Actions is the only authorized APK/ZIP build and publication engine for StudyBook. Historical Codespaces and Super Eureka instructions below are superseded; do not start, open, recreate or require them as a build path.
+CURRENT_FAMILY=it.studybook.ai.lab.trial111 for the installed LAB141/LAB142 test update; preserve the original signing certificate and monotonically increasing Android versionCode. Do not confuse this with the historical stable app ID.
+BUILD_POLICY=Standard ubuntu-latest runner; zero additional costs; tests and Scudo360 mandatory before Android release; verify appId, versionCode, pinned certificate, APK checksum, ZIP integrity; publish verified assets to isolated GitHub Releases and return actual links.
+SIGNING_POLICY=Use the original owner-authorized signing identity through protected credentials only. Never create a substitute signer or publish private keys. Do not alter Cloudflare or the installed app. Fail closed if protected original signer cannot be accessed.
+STATUS_AT_DECISION=LAB142 run 46050423556 passed EPUB regression, inherited tests, web build and Scudo360; Android job blocked because protected signing credentials are not configured. APK/ZIP not produced.
+HISTORICAL_NOTE=GitHub Actions on public repositories using standard runners was verified operational; the alleged 2000 minute blocker was not confirmed. Prior Codespaces procedure is historical only.
+
 # AGGIORNAMENTO CONTINUITÀ — 2026-11-13 — LAB124/LAB125/LAB126 (NON sostituire la regola generale)
 PREVIOUS_WORK_FIRST=OBBLIGATORIO: prima di qualsiasi nuova istruzione operativa, consultare l'ultimo metodo realmente riuscito, script/workflow e log/issue del ramo corrente, verifica file e artifact già presenti nel Codespace, anziché ripartire da zero.
 LAST_PROVEN_ANDROID_BUILD=2026-11-13 LAB125 Codespaces super eureka: build Android exit 0, APK+ZIP firmati in cartella locale APK-LAB125; pubblicazione GitHub Releases fallita ma non la compilazione.
