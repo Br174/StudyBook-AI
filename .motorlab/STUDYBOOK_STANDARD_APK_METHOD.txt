@@ -32,3 +32,11 @@ LAB126_SOURCE=trial/studybook-lab126-deep-content-recovery-20261113; il codice �
 LAB126_BACKEND_NEW_DEPENDENCY=/api/explained/v126: il Worker già utilizzato dalla LAB125 può mancare di questa route. È una nuova dipendenza applicativa, NON una perdita dei permessi di compilazione Codespaces; verificare se presente prima di chiedere nuove autenticazioni o setup. Eventuale deploy SOLO sul Worker di prova autorizzato con preflight e protezione delle vecchie API.
 LAB126_BUILD_SCRIPT=scripts/codespaces-lab126-build.sh; ricostruito dalla base LAB125 e controllato per assenza di sezioni duplicate.
 PERSISTENT_CHECKPOINT=docs/LAB126_APK_ZIP_DELIVERY_PREPARED_20261113.md, docs/LAB126_IMPLEMENTATION_CHECKPOINT_20261113.md, GitHub issue #12 e stato di Codespaces corrente prevalgono su ledger storico.
+
+# APPROVAZIONE UTENTE SUCCESSIVA — 2026-11-27 — NUOVA FAMIGLIA STUDYBOOK V1
+USER_DECISION=Owner authorized new permanent signing identity for StudyBook only; existing test books do not need migration. Existing apps and other project keys remain unchanged.
+TARGET_FAMILY=it.studybook.ai.lab.trial142; versionCode 2026114203; old trial111 not overwritten.
+SOURCE=LAB142 verified unsigned Android run 46056061227 SUCCESS. SDK path restored.
+SIGNING_BOOTSTRAP=One explicit owner-approved initialization commit only, protected random 32+ character secret STUDYBOOK_SIGNING_V1_PASSWORD required. Encrypted PKCS12 GPG AES256 backup and public certificate only in dedicated GitHub prerelease; never upload plaintext private key. Download encrypted backup separately to owner's private storage; keep password separate. After first successful signing, pin public certificate fingerprint in future build policy and disable bootstrap generation path. No signing until secret configured.
+COST=GitHub Actions standard runner only; no Codespaces, no paid resources.
+STATUS=PREPARED_NOT_EXECUTED; no new signer or APK yet.
