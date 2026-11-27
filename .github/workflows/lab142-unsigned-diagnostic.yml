@@ -1,0 +1,68 @@
+name: LAB142 isolated unsigned Android compilation diagnostic
+on:
+  push:
+    branches: [diagnostic/lab142-unsigned-20261127]
+permissions:
+  contents: read
+jobs:
+  unsigned-diagnostic:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      VITE_NATIVE_API_BASE: https://studybook-ai-trial124.brunoverlezza.workers.dev
+      VITE_STUDYBOOK_TRIAL_111: '1'
+      VITE_STUDYBOOK_TRIAL_113: '1'
+      VITE_STUDYBOOK_TRIAL_114: '1'
+      VITE_STUDYBOOK_TRIAL_121: '1'
+      VITE_STUDYBOOK_TRIAL_122: '1'
+      VITE_STUDYBOOK_TRIAL_123: '1'
+      VITE_STUDYBOOK_TRIAL_124: '1'
+      VITE_STUDYBOOK_TRIAL_125: '1'
+      VITE_STUDYBOOK_TRIAL_126: '1'
+      VITE_STUDYBOOK_TRIAL_127: '1'
+      VITE_STUDYBOOK_TRIAL_128: '1'
+      VITE_STUDYBOOK_TRIAL_129: '1'
+      VITE_STUDYBOOK_TRIAL_130: '1'
+      VITE_STUDYBOOK_GEOMETRY_V78: '1'
+      STUDYBOOK_APPLICATION_ID: it.studybook.ai.lab.trial111
+      STUDYBOOK_VERSION_CODE: '2026114202'
+      STUDYBOOK_VERSION_NAME: 0.3.142-prova.2
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 7bb77fec2ecf88521d534b500eca113022d61926
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Verify exact source and Scudo360 before Android diagnostic
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = 7bb77fec2ecf88521d534b500eca113022d61926
+          npm install --ignore-scripts --no-audit --no-fund
+          npm run test:lab142
+          npm run build
+          node .motorlab/regression/scudo360-gate.mjs .motorlab/scudo360-contracts.json lab .motorlab/lab142-scudo-report.json
+      - name: Compile unsigned release only, do not publish
+        run: |
+          set -euo pipefail
+          sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
+          test ! -e android
+          node --input-type=module -e 'import {readFileSync,writeFileSync} from "node:fs"; const p="capacitor.config.json",x=JSON.parse(readFileSync(p,"utf8")); if(x.appId!=="it.studybook.ai.lab")process.exit(1); x.appId="it.studybook.ai.lab.trial111"; x.appName="StudyBook AI Prova 142"; writeFileSync(p,JSON.stringify(x,null,2)+"\n");'
+          npx --no-install cap add android
+          npx --no-install cap sync android
+          node scripts/prepare-android.mjs
+          (cd android && chmod +x gradlew && ./gradlew --no-daemon --max-workers=2 assembleRelease)
+          apk=android/app/build/outputs/apk/release/app-release-unsigned.apk
+          test -s "$apk"
+          unzip -tq "$apk"
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$apk" | grep '^package:'
+          if "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify "$apk" >/dev/null 2>&1; then
+            echo "::error::Unexpected signed APK in unsigned diagnostic"
+            exit 1
+          fi
+          echo "Android compilation verified; unsigned diagnostic only, no APK published."
