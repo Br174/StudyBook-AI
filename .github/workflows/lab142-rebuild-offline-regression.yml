@@ -19,7 +19,7 @@ jobs:
       - name: Single edition EPUB and inherited regression tests
         run: npm run test:lab142
       - name: Scudo360
-        run: node .motorlab/regression/scudo360-gate.mjs .motorlab/scudo360-contracts.json lab /tmp/lab142-scudo-report.json
+        run: node .motorlab/regression/scudo360-gate.mjs .motorlab/scudo360-contracts.json lab .motorlab/lab142-scudo-report.json
       - name: Build web assets
         run: npm run build
 
