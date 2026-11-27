@@ -18,10 +18,16 @@ jobs:
       - run: npm install --ignore-scripts --no-audit --no-fund
       - name: Single edition EPUB and inherited regression tests
         run: npm run test:lab142
+      - name: Build web assets required by Cloudflare tests
+        run: npm run build
       - name: Scudo360
         run: node .motorlab/regression/scudo360-gate.mjs .motorlab/scudo360-contracts.json lab .motorlab/lab142-scudo-report.json
-      - name: Build web assets
-        run: npm run build
+      - name: Classify Scudo360 failure without sensitive logs
+        if: failure()
+        run: |
+          if test -f .motorlab/lab142-scudo-report.json; then
+            node scripts/lab124-scudo-safe-diagnostic.mjs .motorlab/lab142-scudo-report.json
+          fi
 
   android:
     needs: verify
