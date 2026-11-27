@@ -50,7 +50,15 @@ jobs:
       - name: Compile unsigned release only, do not publish
         run: |
           set -euo pipefail
-          sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
+          export ANDROID_HOME="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          export ANDROID_SDK_ROOT="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$PATH"
+          echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$ANDROID_SDK_ROOT" >> "$GITHUB_ENV"
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          test -x "$SDKMANAGER"
+          yes | "$SDKMANAGER" --licenses >/dev/null || true
+          "$SDKMANAGER" "platforms;android-36" "build-tools;36.0.0"
           test ! -e android
           node --input-type=module -e 'import {readFileSync,writeFileSync} from "node:fs"; const p="capacitor.config.json",x=JSON.parse(readFileSync(p,"utf8")); if(x.appId!=="it.studybook.ai.lab")process.exit(1); x.appId="it.studybook.ai.lab.trial111"; x.appName="StudyBook AI Prova 142"; writeFileSync(p,JSON.stringify(x,null,2)+"\n");'
           npx --no-install cap add android
