@@ -10,6 +10,8 @@ assert.ok(nextTargetV144(1,[bad])>1.08);
 assert.ok(nextTargetV144(1,[{...bad,outputUnits:700}])<0.92);
 assert.equal(nextTargetV144(1,[{...bad,issues:[...bad.issues,'V139_SEGMENT_ORDER_OR_COUNT']}]),1);
 assert.equal(nextTargetV144(1,[{...bad,shortPage:true}]),1);
+assert.equal(adaptiveStateV144(null,null).cap,40000);
+assert.equal(adaptiveStateV144(undefined,null).cap,40000);
 let state=adaptiveStateV144();
 state=adaptBlockV144(state,{status:200,count:20,ready:2});assert.equal(state.cap,40000);
 state=adaptBlockV144(state,{status:200,count:20,ready:3});assert.equal(state.cap,26000);
