@@ -1,3 +1,4 @@
+import {bookCoverV145} from '../lib/sharedCoverV145.js';
 import {EXPLAINED_POLICY_V122} from '../lib/explainedPolicyV122.js';
 import {EXPLAINED_POLICY_V126} from '../lib/explainedStagesV126.js';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -59,8 +60,7 @@ export function HomeDashboardV16({
     importing&&acquisitionProgress?.id===progressBookId?acquisitionProgress:null);
   const activeTitle=(importing||generating)?titleOf(fileName):
     titleOf(resumeCandidate?.fileName||fileName);
-  const coverUrl=progressBook?.coverCustom||progressBook?.coverOriginal||
-    progressBook?.coverAI||progressBook?.coverUrl||null;
+  const coverUrl=bookCoverV145(progressBook);
   const scannerActive = Boolean(scanContent);
   const activeBook=progressBookId===currentBookId?progressStudyBook:null;
   const edition=activeBook?.editionsV36||resumeCandidate?.edition;
@@ -157,7 +157,7 @@ export function HomeDashboardV16({
         <div className="sb-home-recent-track" ref={strip} onScroll={e=>setPosition(Math.round(e.currentTarget.scrollLeft / 220))} role="region" aria-label="Scorri i documenti recenti da destra a sinistra" tabIndex={0}>
           {recent.map(item=><button className="sb-home-recent-card" key={item.id} onClick={()=>open(item)}>
             <span className="sb-home-recent-thumbnail">
-              {item.type==='scan' && photoUrls[item.id] ? <img src={photoUrls[item.id]} loading="lazy" alt="Pagina fotografata"/> : <StudyIcon name={item.type==='processed'?'document':'book'} size={31}/>}
+              {item.type==='scan' && photoUrls[item.id] ? <img src={photoUrls[item.id]} loading="lazy" alt="Pagina fotografata"/> : item.type!=='scan'&&bookCoverV145(item.data)?<img src={bookCoverV145(item.data)} loading="lazy" alt="Copertina del libro"/>:<StudyIcon name={item.type==='processed'?'document':'book'} size={31}/>}
             </span>
             <span className="sb-home-recent-description"><strong>{item.title}</strong><small>{item.type==='scan'?'Scansione':item.type==='processed'?'Elaborato':'Versione originale'}</small><small>{item.date?.slice(0,10) || 'Senza data'}</small><small>{item.pages ? item.pages+' pagine' : 'Apri'}</small></span>
           </button>)}
