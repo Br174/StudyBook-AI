@@ -1758,10 +1758,10 @@ export default function AppV14() {
     finally{globalLock152.current=false;}
   }
   async function confirmSequence152(count,deep=true){
-    const job=globalJob152;if(!job||globalLock152.current)return;
-    if(count===null){const draft=await readGlobalDraftV152(job.id);if(draft?.plan&&draft.selected&&!draft.complete){setGlobalJob152({...job,state:draft,busy:false,error:''});return;}await prepareSequence152(job.source,job.title,job.id,job.original,job.repeat);return;}
+    let job=globalJob152;if(!job||globalLock152.current)return;
+    if(count===null){const draft=await readGlobalDraftV152(job.id);if(draft?.plan&&draft.selected&&!draft.complete){count=draft.selected;job={...job,state:draft};deep=job.deep153??deep;}else{await prepareSequence152(job.source,job.title,job.id,job.original,job.repeat);return;}}
     if(count===0){setGlobalJob152(null);await createStudyBook(job.source,job.title,{existingLibraryId:job.id,sourceFileForPdf:job.original,sourceFileForEpub:job.original});return;}
-    globalLock152.current=true;setGlobalJob152({...job,busy:true,error:'',progress:'Creazione sintesi…'});
+    globalLock152.current=true;job={...job,deep153:deep};setGlobalJob152({...job,busy:true,error:'',progress:'Creazione sintesi…'});
     try{
       const state=await writeGlobalV152(job.id,job.state,count,{repeat:job.repeat,onProgress:progress=>setGlobalJob152(old=>({...old,progress}))});
       setGlobalReady152({id:job.id,state});setGlobalReading152({id:job.id,state});setGlobalJob152(null);

@@ -19,10 +19,10 @@ async function invoke(mode,payload,signal){
  try{
   const r=await fetch(base+'/api/global/v152',{method:'POST',signal:c.signal,headers:{'Content-Type':'application/json'},body:JSON.stringify({mode,payload})});
   const data=await r.json().catch(()=>null);
-  if(!r.ok){if(data?.quota)await registerGeminiPause(data.quota);throw Error(data?.error||'Servizio sintesi non disponibile (HTTP '+r.status+').');}
+  if(!r.ok){if(data?.quota)await registerGeminiPause(data.quota);throw Object.assign(Error(data?.error||'Servizio sintesi non disponibile (HTTP '+r.status+').'),{code:data?.code||'GLOBAL_HTTP',status:r.status,stage:mode});}
   if(data?.contract!==GLOBAL_CONTRACT||data.engine!=='gemini-live')throw Error('Servizio sintesi non aggiornato.');
   return data.result;
- }finally{clearTimeout(timer);signal?.removeEventListener('abort',abort);}
+ }catch(e){if(c.signal.aborted&&!signal?.aborted)throw Object.assign(Error('Tempo di risposta Gemini superato.'),{code:'GLOBAL_TIMEOUT',stage:mode});throw e;}finally{clearTimeout(timer);signal?.removeEventListener('abort',abort);}
 }
 export async function prepareGlobalV152(id,source,title,{onProgress=()=>{},signal,request=invoke}={}){
  const input=sourceBlocksV152(source),fingerprint=source?.canonicalBookMap?.originalFingerprint||source?.originalFingerprint||null;
@@ -53,20 +53,45 @@ export async function prepareGlobalV152(id,source,title,{onProgress=()=>{},signa
  const plan=validatePlanV152(await request('plan',{title,sourcePages:input.pages,sourceChars:input.chars,notes,missing:input.missing.length},signal));
  s={...s,globalNotes:notes,plan};await persist(id,s);return s;
 }
+function recoverableGlobal153(e,signal){
+ return !signal?.aborted&&!([429,503].includes(e?.status)||e?.code==='GLOBAL_PROVIDER_PAUSE')&&
+ ['GLOBAL_JSON','GLOBAL_SHAPE','GLOBAL_TRUNCATED','GLOBAL_TIMEOUT','GLOBAL_NETWORK','GLOBAL_INVALID_LOCAL'].includes(e?.code);
+}
+async function boundedGlobal153(fn,signal){
+ try{return await fn();}catch(e){if(!recoverableGlobal153(e,signal))throw e;return fn();}
+}
 export async function writeGlobalV152(id,state,count,{onProgress=()=>{},signal,request=invoke,repeat=false}={}){
  validatePlanV152(state.plan);
  if(!state.plan.options.some(x=>x.pages===count))throw Error('Lunghezza non proposta.');
  let s=state.selected===count&&!(repeat&&state.complete)?{...state}:{...state,selected:count,pages:[],outline:null,complete:false};
  await persist(id,s);
  if(s.complete){if(!await saveResumeState(publishedKey(id),s))throw Error('Salvataggio sintesi non riuscito.');return s;}
- if(!s.outline){onProgress('Organizzazione del testo unico');const out=await request('outline',{title:s.title,notes:s.globalNotes,total:count},signal);if(!out?.notes?.trim())throw Error('Piano della sintesi non disponibile.');s={...s,outline:out.notes};await persist(id,s);}
+ if(!s.outline){
+  onProgress('Organizzazione del testo unico');
+  const out=await boundedGlobal153(async()=>{
+   const v=await request('outline',{title:s.title,notes:s.globalNotes,total:count},signal);
+   if(!v?.notes?.trim())throw Object.assign(Error('Piano della sintesi non disponibile.'),{code:'GLOBAL_INVALID_LOCAL'});
+   return v;
+  },signal);
+  s={...s,outline:out.notes};await persist(id,s);
+ }
+ let cap=Math.min(4,Math.max(1,Number(s.writeCap153)||4)),singleRetry=false;
  while(s.pages.length<count){
   if(signal?.aborted)throw Error('Sintesi interrotta.');
-  const start=s.pages.length+1,n=Math.min(8,count-s.pages.length);
-  onProgress('Sintesi generale · '+s.pages.length+'/'+count+' pagine');
-  const out=await request('write',{title:s.title,notes:s.globalNotes,outline:s.outline,total:count,start,count:n,previous:s.pages.slice(-1).map(p=>p.text.slice(-1000))},signal);
-  const pages=validateOutputV152(out,n).map((p,i)=>({...p,label:String(start+i)}));
-  s={...s,pages:[...s.pages,...pages]};await persist(id,s);
+  const start=s.pages.length+1,n=Math.min(cap,count-s.pages.length);
+  onProgress('Sintesi generale · '+s.pages.length+'/'+count+' pagine · blocco '+n);
+  let pages;
+  try{
+   const out=await request('write',{title:s.title,notes:s.globalNotes,outline:s.outline,total:count,start,count:n,previous:s.pages.slice(-1).map(p=>p.text.slice(-1000))},signal);
+   try{pages=validateOutputV152(out,n).map((p,i)=>({...p,label:String(start+i)}));}
+   catch(e){throw Object.assign(e,{code:'GLOBAL_INVALID_LOCAL'});}
+  }catch(e){
+   if(!recoverableGlobal153(e,signal))throw e;
+   if(n>1){cap=Math.max(1,Math.floor(n/2));singleRetry=false;s={...s,writeCap153:cap};await persist(id,s);continue;}
+   if(!singleRetry){singleRetry=true;continue;}
+   throw e;
+  }
+  singleRetry=false;s={...s,pages:[...s.pages,...pages],writeCap153:cap};await persist(id,s);
  }
  s={...s,complete:true};await persist(id,s);if(!await saveResumeState(publishedKey(id),s))throw Error('Salvataggio sintesi non riuscito.');return s;
 }
