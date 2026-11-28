@@ -399,7 +399,10 @@ export default function AppV14() {
       activeIncomplete:currentIncomplete||Boolean(resumeCandidate&&!queue146.some(q=>q.id===resumeCandidate.id&&q.profileId===activeProfileId)),profileId:activeProfileId});
     if(!candidate)return;
     // Single existing Gemini runner; no second concurrent generator.
-    const timer=setTimeout(async()=>{
+    // The queue is event-driven; the LAB137 foreground recovery owner
+    // remains the only scheduled Gemini wake. Acquire ownership before I/O.
+    const dispatch=async()=>{
+      if(typeof document!=='undefined'&&document.visibilityState==='hidden')return;
       if(queueDispatch146.current||resumeExecutionRef.current||openBookLock145.current)return;
       queueDispatch146.current=true;
       try{
@@ -420,8 +423,13 @@ export default function AppV14() {
         setQueueNotice146('');
       }catch(e){setQueuedPause146(true);setQueueNotice146(e.message||'Coda sospesa: libro conservato.');}
       finally{queueDispatch146.current=false;}
-    },250);
-    return()=>clearTimeout(timer);
+    };
+    // No retry timer or polling: a queue item starts on state change or
+    // foreground entry. Provider cooldown is exclusively owned by LAB137.
+    const onVisible=()=>{void dispatch();};
+    if(typeof document!=='undefined')document.addEventListener('visibilitychange',onVisible);
+    void dispatch();
+    return()=>{if(typeof document!=='undefined')document.removeEventListener('visibilitychange',onVisible);};
   },[queue146,queuedPause146,generating,importing,libraryBusy,resumeBusy,currentIncomplete,activeProfileId,resumeCandidate?.id]);
   function navigateTo(nextScreen, { replace = false } = {}) {
     if (!nextScreen || nextScreen === activeScreen) return;
