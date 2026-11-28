@@ -32,6 +32,6 @@ window.renderLab147=async screen=>{
  if(screen==='independent'||screen==='reader')content=<IndependentBookV146 {...independent} initialReader={screen==='reader'}/>;
  if(screen==='settings')content=<SettingsScreen settings={settings} profiles={[{id:'default',name:'Profilo'}]} activeProfileId="default" onSettingsChange={no}/>;
  if(screen==='scanner')content=<ScannerCropV145 file={await sourcePhoto()} onCancel={no} onConfirm={no}/>;
- root.render(<main className="sb-app-frame"><header className="sb-topbar"><button className="sb-brand">StudyBook AI</button><div className="sb-top-actions"><button>Profilo</button><button>⚙</button></div></header>{banner}{content}<BottomNav active={screen} onChange={no}/></main>);
+ root.render(<main key={screen} className="sb-app-frame"><header className="sb-topbar"><button className="sb-brand">StudyBook AI</button><div className="sb-top-actions"><button>Profilo</button><button>⚙</button></div></header>{banner}{content}<BottomNav active={screen} onChange={no}/></main>);
 };
 window.fixtureReady=true;
