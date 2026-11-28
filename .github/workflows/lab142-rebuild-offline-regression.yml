@@ -1,8 +1,8 @@
-name: LAB148 blue reading typography - signed Android delivery
+name: LAB149 reading contrast - signed Android delivery
 on:
   push:
     branches:
-      - trial/studybook-lab148-blue-reading-20261128
+      - trial/studybook-lab149-reading-contrast-20261128
   workflow_dispatch:
 permissions:
   contents: read
@@ -62,8 +62,8 @@ jobs:
       VITE_STUDYBOOK_GEOMETRY_V78: '1'
       WRANGLER_SEND_METRICS: 'false'
       STUDYBOOK_APPLICATION_ID: it.studybook.ai.lab.trial142
-      STUDYBOOK_VERSION_CODE: '2026114801'
-      STUDYBOOK_VERSION_NAME: 0.3.148-permanent.1
+      STUDYBOOK_VERSION_CODE: '2026114901'
+      STUDYBOOK_VERSION_NAME: 0.3.149-permanent.1
     steps:
       - name: Require owner-provisioned permanent backup password
         env:
@@ -107,7 +107,7 @@ jobs:
           yes | "$SDKMANAGER" --licenses >/dev/null || true
           "$SDKMANAGER" "platforms;android-36" "build-tools;36.0.0"
           test ! -e android
-          node --input-type=module -e 'import {readFileSync,writeFileSync} from "node:fs"; const p="capacitor.config.json",x=JSON.parse(readFileSync(p,"utf8")); if(x.appId!=="it.studybook.ai.lab")process.exit(1); x.appId="it.studybook.ai.lab.trial142"; x.appName="StudyBook AI 148"; writeFileSync(p,JSON.stringify(x,null,2)+"\n");'
+          node --input-type=module -e 'import {readFileSync,writeFileSync} from "node:fs"; const p="capacitor.config.json",x=JSON.parse(readFileSync(p,"utf8")); if(x.appId!=="it.studybook.ai.lab")process.exit(1); x.appId="it.studybook.ai.lab.trial142"; x.appName="StudyBook AI 149"; writeFileSync(p,JSON.stringify(x,null,2)+"\n");'
           npx --no-install cap add android
           npx --no-install cap sync android
           node scripts/prepare-android.mjs
@@ -137,7 +137,7 @@ jobs:
           test "$actual" = "$expected"
           signer="$ANDROID_HOME/build-tools/36.0.0/apksigner"
           mkdir -p delivery
-          apk=delivery/StudyBook-AI-TRIAL-148.apk
+          apk=delivery/StudyBook-AI-TRIAL-149.apk
           "$signer" sign --ks "$dir/permanent.p12" --ks-type PKCS12 --ks-key-alias "$alias" --ks-pass env:SIGNING_PASSWORD --key-pass env:SIGNING_PASSWORD --out "$apk" android/app/build/outputs/apk/release/app-release-unsigned.apk
           "$signer" verify --print-certs "$apk" > "$dir/certificate.txt"
           actual="$(sed -n 's/.*certificate SHA-256 digest: //p' "$dir/certificate.txt" | head -n 1 | tr -d ':[:space:]' | tr '[:lower:]' '[:upper:]')"
@@ -146,18 +146,18 @@ jobs:
           test "$("$analyzer" manifest application-id "$apk")" = "$STUDYBOOK_APPLICATION_ID"
           test "$("$analyzer" manifest version-code "$apk")" = "$STUDYBOOK_VERSION_CODE"
           cd delivery
-          sha256sum StudyBook-AI-TRIAL-148.apk > StudyBook-AI-TRIAL-148.sha256
-          printf 'source=%s\nappId=%s\nversionCode=%s\nsignerSha256=%s\nandroidDeviceTest=PENDING\n' "$GITHUB_SHA" "$STUDYBOOK_APPLICATION_ID" "$STUDYBOOK_VERSION_CODE" "$expected" > StudyBook-AI-TRIAL-148-IDENTITY.txt
-          zip -q StudyBook-AI-TRIAL-148.zip StudyBook-AI-TRIAL-148.apk StudyBook-AI-TRIAL-148.sha256 StudyBook-AI-TRIAL-148-IDENTITY.txt
-          unzip -tq StudyBook-AI-TRIAL-148.zip
-          sha256sum -c StudyBook-AI-TRIAL-148.sha256
+          sha256sum StudyBook-AI-TRIAL-149.apk > StudyBook-AI-TRIAL-149.sha256
+          printf 'source=%s\nappId=%s\nversionCode=%s\nsignerSha256=%s\nandroidDeviceTest=PENDING\n' "$GITHUB_SHA" "$STUDYBOOK_APPLICATION_ID" "$STUDYBOOK_VERSION_CODE" "$expected" > StudyBook-AI-TRIAL-149-IDENTITY.txt
+          zip -q StudyBook-AI-TRIAL-149.zip StudyBook-AI-TRIAL-149.apk StudyBook-AI-TRIAL-149.sha256 StudyBook-AI-TRIAL-149-IDENTITY.txt
+          unzip -tq StudyBook-AI-TRIAL-149.zip
+          sha256sum -c StudyBook-AI-TRIAL-149.sha256
       - name: Publish verified update
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           cd delivery
-          sha256sum -c StudyBook-AI-TRIAL-148.sha256
-          unzip -tq StudyBook-AI-TRIAL-148.zip
-          tag="studybook-trial148-permanent-v1-${GITHUB_SHA:0:12}"
-          gh release create "$tag" StudyBook-AI-TRIAL-148.apk StudyBook-AI-TRIAL-148.zip StudyBook-AI-TRIAL-148.sha256 StudyBook-AI-TRIAL-148-IDENTITY.txt --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "StudyBook LAB148 - bold blue reading typography" --notes "Signed update of permanent V1 application family. Bold blue titles and glossary terms; Android device acceptance pending." --prerelease
+          sha256sum -c StudyBook-AI-TRIAL-149.sha256
+          unzip -tq StudyBook-AI-TRIAL-149.zip
+          tag="studybook-trial149-permanent-v1-${GITHUB_SHA:0:12}"
+          gh release create "$tag" StudyBook-AI-TRIAL-149.apk StudyBook-AI-TRIAL-149.zip StudyBook-AI-TRIAL-149.sha256 StudyBook-AI-TRIAL-149-IDENTITY.txt --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "StudyBook LAB149 - blue headings and black terms" --notes "Signed update of permanent V1 application family. Blue headings, black bold technical terms; Android device acceptance pending." --prerelease
