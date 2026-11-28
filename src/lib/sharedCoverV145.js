@@ -16,5 +16,5 @@ export function resolveSharedCoversV145(items,choices=[]){
   if(!before||rank>before.rank||(rank===before.rank&&String(item.updatedAt)>before.date))
    inherited.set(key,{src,rank,date:String(item.updatedAt)});
  }
- return items.map(item=>{const key=coverKeyV145(item);return key?{...item,sharedCoverV145:registry.get(key)||inherited.get(key)?.src||null}:item;});
+ return items.map(item=>{const key=coverKeyV145(item);return key?{...item,sharedCoverV145:registry.get(key)||inherited.get(key)?.src||null,explicitSharedCoverV145:registry.has(key)}:item;});
 }
