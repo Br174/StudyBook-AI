@@ -1,3 +1,4 @@
+import {coverKeyV145} from './sharedCoverV145.js';
 /* LAB23: diagnose and safely reconcile previously duplicated WEB THEMATIC photos.
    Never touch original scans, imported originals, user-selected covers or PDFs.
    This compares the actual linked Wikimedia image, not JPEGs with different title overlays. */
@@ -10,6 +11,8 @@ export function usedCoverAssets(items=[],exceptId=''){
   const found=[];
   for(const item of items){
     if(item.id===exceptId||!item.coverCustom)continue;
+    const except=items.find(x=>x.id===exceptId);
+    if(except&&coverKeyV145(except)&&coverKeyV145(except)===coverKeyV145(item))continue;
     const asset=coverAssetIdentity(item);
     if(asset)found.push(asset);
     if(item.coverImageSourceUrl && item.coverImageSourceUrl!==asset)found.push(item.coverImageSourceUrl);
@@ -41,7 +44,8 @@ export function findDuplicateWebCovers(items=[]){
     const ranked=[...group].sort((a,b)=>affinity(b)-affinity(a)
       ||String(a.createdAt||'').localeCompare(String(b.createdAt||''))
       ||String(a.id).localeCompare(String(b.id)));
-    for(const item of ranked.slice(1))losers.push(item);
+    const winnerKey=coverKeyV145(ranked[0]);
+    for(const item of ranked.slice(1))if(!winnerKey||coverKeyV145(item)!==winnerKey)losers.push(item);
   }
   return losers;
 }
