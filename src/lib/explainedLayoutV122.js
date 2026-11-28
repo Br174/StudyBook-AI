@@ -8,7 +8,8 @@ import {reserveAcceptedV127} from './explainedRepairV127.js';
 import {glossaryTermMentionedV140} from './explainedQualityV140.js';
 import {RIFORMULA_LENGTH_AUDIT_V132,auditRiformulaLengthV132} from './pageReformulationV132.js';
 const mm=pt=>Number(pt||0)*25.4/72;
-const clean=x=>String(x||'').replace(/\*\*/gu,'').trim();
+import {visibleReadingTextV148} from './readingTypographyV148.js';
+const clean=x=>visibleReadingTextV148(x).trim();
 export function approximateWrapV122(text,widthMm,font='body'){
  const max=Math.max(9,Math.floor(widthMm/(font==='glossary'?2.0:font==='heading'?2.8:2.3)));
  const lines=[];
@@ -136,7 +137,7 @@ export function composeExplainedSheetsV122(book,{
   for(const row of rows){
    const heading=row.kind==='chapter-title'||row.kind==='section-title';
    const font=heading?'heading':'body';
-   const lines=wrapText(clean(row.text),textWidth,font);
+   const lines=wrapText(clean(row.text),textWidth,font,{raw:row.text,glossary:row.notes||[]});
    const lineHeight=heading?6.2:5.0;
    const sideNotes=(row.notes||[]).map(note=>({
     ...note,lines:wrapText(note.definition,glossaryWidth,'glossary')
