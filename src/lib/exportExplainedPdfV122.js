@@ -3,46 +3,45 @@ import {deliverBlob} from './fileDelivery.js';
 import {composeExplainedSheetsV122} from './explainedLayoutV122.js';
 import {reservationReportV127} from './explainedRepairV127.js';
 import {buildProvisionalExplainedBookV128} from './explainedProvisionalV128.js';
-const clean=x=>String(x||'').replace(/\*\*/gu,'');
+import {readingRunsV148,visibleReadingTextV148,READING_BLUE_RGB_V148} from './readingTypographyV148.js';
+const clean=visibleReadingTextV148;
 const safe=x=>String(x||'StudyBook').replace(/\.[^.]+$/u,'').replace(/[^a-zA-Z0-9_-]+/gu,'_');
 const FONT={heading:13,body:10.5,glossary:9.2};
 // Same verified edition -> reuse PDF bytes; no unnecessary jsPDF regeneration.
 const pdfCacheV130=new WeakMap();
-function textRuns(line){
- return String(line||'').split(/(\*\*\([^)\n]+\)\*\*)/gu).filter(Boolean)
-  .map(part=>({text:clean(part),bold:/^\*\*\([^)\n]+\)\*\*$/u.test(part)}));
-}
 function richLine(pdf,line,x,y,size){
  let cursor=x;
- for(const run of textRuns(line)){
-  pdf.setFont('helvetica',run.bold?'bold':'normal');
+ for(const run of Array.isArray(line)?line:readingRunsV148(line)){
+  pdf.setFont('helvetica',run.kind==='plain'?'normal':'bold');
+  pdf.setTextColor(...(run.kind==='term'?READING_BLUE_RGB_V148:[32,33,36]));
   pdf.setFontSize(size);pdf.text(run.text,cursor,y);
   cursor+=pdf.getTextWidth(run.text);
  }
  return cursor;
 }
-function measuredWrap(pdf,value,width,font){
- const size=FONT[font]||FONT.body;
- pdf.setFont('helvetica',font==='heading'?'bold':'normal');
+export function measuredWrapV148(pdf,value,width,font,meta={}){
+ const size=font==='glossary-title'?9.3:FONT[font]||FONT.body;
  pdf.setFontSize(size);
- const lines=[];
- for(const paragraph of String(value||'').split(/\n/u)){
-  if(!paragraph.trim()){lines.push('');continue;}
-  let line='';
-  const tokens=paragraph.trim().match(/\*\*\([^)\n]+\)\*\*|\S+/gu)||[];
-  for(const word of tokens){
-   const candidate=line?line+' '+word:word;
-   if(line && pdf.getTextWidth(clean(candidate))>width){lines.push(line);line=word;}
-   else line=candidate;
-   if(pdf.getTextWidth(clean(line))>width){
-    // Unlike silent clipping, reject an unbreakable oversized legal token.
-    throw Object.assign(new Error('Termine o formula troppo largo per la colonna PDF.'),{
-     code:'V122_PDF_UNBREAKABLE_TOKEN'});
-   }
-  }
-  if(line)lines.push(line);
+ const body=font==='body';
+ const runs=body?readingRunsV148(meta.raw??value,meta.glossary||[]):[{text:clean(value),kind:font==='heading'||font==='glossary-title'?'bold':'plain'}];
+ const measure=run=>{pdf.setFont('helvetica',run.kind==='plain'?'normal':'bold');return pdf.getTextWidth(run.text);};
+ const lines=[];let line=[],word=[],lineWidth=0,pendingSpace=false;
+ const finish=()=>{lines.push(body?line:line.map(r=>r.text).join(''));line=[];lineWidth=0;};
+ const flush=()=>{
+  if(!word.length)return;
+  const w=word.reduce((n,r)=>n+measure(r),0),space={text:' ',kind:'plain'},gap=line.length&&pendingSpace?measure(space):0;
+  if(w>width+0.01)throw Object.assign(new Error('Termine o formula troppo largo per la colonna PDF.'),{code:'V122_PDF_UNBREAKABLE_TOKEN'});
+  if(line.length&&lineWidth+gap+w>width)finish();
+  if(line.length&&pendingSpace){line.push(space);lineWidth+=measure(space);}
+  line.push(...word);lineWidth+=w;word=[];pendingSpace=false;
+ };
+ for(const run of runs)for(const part of run.text.split(/(\s+)/u)){
+  if(!part)continue;
+  if(/\s/u.test(part)){flush();if(part.includes('\n')){finish();pendingSpace=false;}else pendingSpace=true;}
+  else word.push({text:part,kind:run.kind});
  }
- return lines.length?lines:[''];
+ flush();if(line.length||!lines.length)finish();
+ return lines;
 }
 export async function exportExplainedPdfV122(book,fileName,{
  download=true,provisional=false,preferOpen=false
@@ -78,7 +77,7 @@ export async function exportExplainedPdfV122(book,fileName,{
    reservations.length?'Studio con pagine esplicitamente accettate con riserva':
     'Studio in italiano semplice con glossario laterale'});
  const layout=composeExplainedSheetsV122(printable,{
-  requireComplete:true,wrapText:(text,width,font)=>measuredWrap(pdf,text,width,font)});
+  requireComplete:true,wrapText:(text,width,font,meta)=>measuredWrapV148(pdf,text,width,font,meta)});
  if(layout.issues.length)throw Object.assign(new Error('Errore nell’impaginazione: verifica la pagina.'),{
   code:'V122_PDF_LAYOUT_INVALID',issues:layout.issues});
  for(let i=0;i<layout.pages.length;i++){
@@ -98,7 +97,7 @@ export async function exportExplainedPdfV122(book,fileName,{
   for(const row of sheet.rows){
    const heading=row.kind==='chapter-title'||row.kind==='section-title';
    const font=heading?'heading':'body',size=FONT[font];
-   pdf.setTextColor(heading?28:32,heading?48:42,heading?73:57);
+   pdf.setTextColor(...(heading?READING_BLUE_RGB_V148:[32,33,36]));
    let textY=row.y+4.6;
    for(const line of row.lines){
     if(heading){pdf.setFont('helvetica','bold');pdf.setFontSize(size);pdf.text(clean(line),margin,textY);}
@@ -107,10 +106,10 @@ export async function exportExplainedPdfV122(book,fileName,{
    }
    let sideY=row.y+4;
    for(const note of row.notes||[]){
-    pdf.setTextColor(24,59,97);pdf.setFont('helvetica','bold');pdf.setFontSize(9.3);
-    const titleLines=measuredWrap(pdf,note.term,sheet.glossaryWidth,'glossary');
+    pdf.setTextColor(...READING_BLUE_RGB_V148);pdf.setFont('helvetica','bold');pdf.setFontSize(9.3);
+    const titleLines=measuredWrapV148(pdf,note.term,sheet.glossaryWidth,'glossary-title');
     for(const line of titleLines){pdf.text(clean(line),asideX,sideY);sideY+=4.1;}
-    pdf.setTextColor(48,65,78);pdf.setFont('helvetica','normal');pdf.setFontSize(9.2);
+    pdf.setTextColor(32,33,36);pdf.setFont('helvetica','normal');pdf.setFontSize(9.2);
     for(const line of note.lines){pdf.text(clean(line),asideX,sideY);sideY+=4.25;}
     sideY+=2;
    }
