@@ -1,4 +1,4 @@
-// LAB140 legacy-page glossary, generated ONLY on explicit reader button tap.
+// LAB150: cached glossary for missing definitions, independent of book generation.
 // IndexedDB persists 1 compact glossary per book, source page and current
 // explained text; the automatic 50% generation never calls this module.
 import {apiEndpoint} from './apiEndpoint.js';
@@ -44,12 +44,12 @@ export async function readLegacyGlossaryV140(key){
  if(!key)return null;
  return (await withStore('readonly',store=>store.get(key)))||null;
 }
-export async function saveLegacyGlossaryV140(key,glossary){
+export async function saveLegacyGlossaryV140(key,glossary,{autoAttemptedV150=false}={}){
  if(typeof key!=='string'||!Array.isArray(glossary))throw Error('Glossario non valido.');
- const entries=glossary.slice(0,4).map(x=>({
+ const entries=glossary.slice(0,autoAttemptedV150?16:4).map(x=>({
   term:String(x.term||'').trim(),definition:String(x.definition||'').trim()
  })).filter(x=>x.term&&x.definition);
- const record={key,glossary:entries,savedAt:new Date().toISOString()};
+ const record={key,glossary:entries,autoAttemptedV150,savedAt:new Date().toISOString()};
  await withStore('readwrite',store=>store.put(record));
  return record;
 }

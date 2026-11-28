@@ -9,6 +9,7 @@ import {glossaryTermMentionedV140} from './explainedQualityV140.js';
 import {RIFORMULA_LENGTH_AUDIT_V132,auditRiformulaLengthV132} from './pageReformulationV132.js';
 const mm=pt=>Number(pt||0)*25.4/72;
 import {visibleReadingTextV148} from './readingTypographyV148.js';
+import {flowWrappedSourceV150} from './glossaryRecoveryV150.js';
 const clean=x=>visibleReadingTextV148(x).trim();
 export function approximateWrapV122(text,widthMm,font='body'){
  const max=Math.max(9,Math.floor(widthMm/(font==='glossary'?2.0:font==='heading'?2.8:2.3)));
@@ -129,7 +130,7 @@ export function composeExplainedSheetsV122(book,{
     if(i===segments.length)break;
     const segment=record.segments.find(x=>x.id===segments[i].id);
     if(!segment){issues.push('V122_MISSING_SEGMENT:'+original.id);continue;}
-    for(const sentence of sentenceUnits(segment.text))
+    for(const sentence of sentenceUnits(record?.review?.sourceTextFallback===true?flowWrappedSourceV150(segment.text):segment.text))
      rows.push({kind:'paragraph',text:sentence,notes:noteFor(sentence)});
    }
   }

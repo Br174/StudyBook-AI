@@ -2,7 +2,7 @@ import React,{useEffect,useMemo,useRef,useState} from 'react';
 import {composeExplainedSheetsV122} from '../lib/explainedLayoutV122.js';
 import {explainStudyPageOnDemandV49} from '../lib/pageSimpleV49.js';
 import {readSimplePageV50,saveSimplePageV50} from '../lib/simplePagesStoreV50.js';
-import {glossaryForExplainedPageV129} from '../lib/explainedMobileLayoutV129.js';
+import {mergePageGlossaryV150,needsGlossaryV150} from '../lib/glossaryRecoveryV150.js';
 import {glossaryCacheKeyV140,readLegacyGlossaryV140,
  saveLegacyGlossaryV140,requestLegacyGlossaryV140} from '../lib/legacyGlossaryV140.js';
 import {requestPageReformulationV132,applyApprovedReformulationsV132} from '../lib/pageReformulationV132.js';
@@ -46,28 +46,55 @@ export default function ExplainedReaderV122({book,bookId='',bookTitle='',chapter
   setIndex(Math.max(0,position));
  },[chapterIndex,book?.canonicalBookMap?.originalFingerprint]);
  const page=pages[Math.min(index,Math.max(0,pages.length-1))];
- const automaticGlossary=useMemo(()=>glossaryForExplainedPageV129(page?.rows),[page]);
+ const [glossaryRetry,setGlossaryRetry]=useState(0);
  const [manualGlossary,setManualGlossary]=useState(null);
  const [glossaryBusy,setGlossaryBusy]=useState(false);
  const [glossaryError,setGlossaryError]=useState('');
  const glossaryRequest=useRef(null);
- const explainedFullText=useMemo(()=>(readingBook?.editionsV36?.pages?.[page?.sourcePage-1]?.segments||[])
-  .map(part=>String(part.text||'')).join('\n'),[readingBook,page?.sourcePage]);
+ const sourceRecord=useMemo(()=>readingBook?.editionsV36?.pages?.find(p=>Number(p?.sourcePage)===Number(page?.sourcePage)||p?.id==='p'+page?.sourcePage),[readingBook,page?.sourcePage]);
+ const explainedFullText=useMemo(()=>(sourceRecord?.segments||[]).map(part=>String(part.text||'')).join('\n'),[sourceRecord]);
+ const originalText=String(book?.canonicalBookMap?.pages?.[page?.sourcePage-1]?.text||'');
+ const automaticGlossary=useMemo(()=>mergePageGlossaryV150(explainedFullText,sourceRecord?.glossary),[explainedFullText,sourceRecord]);
+ const sheetText=useMemo(()=>(page?.rows||[]).map(r=>r.text).join('\n'),[page]);
  const glossaryKey=useMemo(()=>{
   try{return glossaryCacheKeyV140(bookId,
     book?.canonicalBookMap?.originalFingerprint,page?.sourcePage,explainedFullText);}
   catch{return null;}
  },[bookId,book?.canonicalBookMap?.originalFingerprint,page?.sourcePage,explainedFullText]);
- const glossary=automaticGlossary.length?automaticGlossary:
-  manualGlossary?.key===glossaryKey?manualGlossary.glossary||[]:[];
+ const fullGlossary=useMemo(()=>mergePageGlossaryV150(explainedFullText,automaticGlossary,
+  manualGlossary?.key===glossaryKey?manualGlossary.glossary:[]),[explainedFullText,automaticGlossary,manualGlossary,glossaryKey]);
+ const glossary=useMemo(()=>mergePageGlossaryV150(sheetText,fullGlossary),[sheetText,fullGlossary]);
+ const canRecover=Boolean(page?.ready&&bookId&&glossaryKey&&originalText.trim()&&explainedFullText.trim());
  useEffect(()=>{
-  if(!glossaryKey||automaticGlossary.length){setManualGlossary(null);return;}
+  setManualGlossary(null);setGlossaryError('');setGlossaryBusy(false);
+  if(!canRecover)return;
   let live=true;
-  void readLegacyGlossaryV140(glossaryKey).then(saved=>{
-   if(live)setManualGlossary(saved||null);
-  }).catch(()=>{});
-  return ()=>{live=false;};
- },[glossaryKey,automaticGlossary.length]);
+  const controller=new AbortController();glossaryRequest.current=controller;
+  void (async()=>{
+   try{
+    const saved=await readLegacyGlossaryV140(glossaryKey).catch(()=>null);
+    if(!live)return;
+    if(saved)setManualGlossary(saved);
+    const merged=mergePageGlossaryV150(explainedFullText,automaticGlossary,saved?.glossary);
+    if(!needsGlossaryV150(explainedFullText,merged))return;
+    // A successful empty/partial response is cached, not retried on every visit.
+    if(saved?.autoAttemptedV150===true&&glossaryRetry===0)return;
+    setGlossaryBusy(true);
+    const items=await requestLegacyGlossaryV140({
+     originalText,explainedText:explainedFullText,signal:controller.signal});
+    if(!live||controller.signal.aborted)return;
+    const combined=mergePageGlossaryV150(explainedFullText,merged,items);
+    const record=await saveLegacyGlossaryV140(glossaryKey,combined,{autoAttemptedV150:true}).catch(()=>({key:glossaryKey,glossary:combined,autoAttemptedV150:true}));
+    if(live&&!controller.signal.aborted)setManualGlossary(record);
+   }catch(error){
+    if(live&&!controller.signal.aborted)setGlossaryError(error?.message||'Definizioni non disponibili.');
+   }finally{
+    if(live){setGlossaryBusy(false);if(glossaryRequest.current===controller)glossaryRequest.current=null;}
+   }
+  })();
+  return ()=>{live=false;controller.abort();if(glossaryRequest.current===controller)glossaryRequest.current=null;};
+ },[glossaryKey,canRecover,originalText,explainedFullText,automaticGlossary,glossaryRetry]);
+ function defineLegacyTerms(){if(canRecover&&!glossaryBusy)setGlossaryRetry(n=>n+1);}
  useEffect(()=>{
   let active=true;
   setSimple(null);setError('');
@@ -117,39 +144,14 @@ export default function ExplainedReaderV122({book,bookId='',bookTitle='',chapter
   activeRequest.current?.abort();
   activeRequest.current=null;
   rewriteRequest.current?.abort();rewriteRequest.current=null;
-  glossaryRequest.current?.abort();glossaryRequest.current=null;
-  setGlossaryBusy(false);setGlossaryError('');setManualGlossary(null);
+  if(pages[value]?.sourcePage!==page?.sourcePage){
+   glossaryRequest.current?.abort();glossaryRequest.current=null;
+   setGlossaryBusy(false);setGlossaryError('');setManualGlossary(null);setGlossaryRetry(0);
+  }
   setRewriteBusy(false);setCandidate(null);setRewriteError('');
   setBusy(false);setError('');rewriteVariant.current=0;
   setIndex(value);
   scrollRoot.current?.scrollTo?.({top:0,behavior:'instant'});
- }
- async function defineLegacyTerms(){
-  if(!page?.ready||!bookId||!glossaryKey||glossaryBusy)return;
-  const originalText=String(book?.canonicalBookMap?.pages?.[page.sourcePage-1]?.text||'');
-  if(!originalText.trim()||!explainedFullText.trim()){
-   setGlossaryError('La pagina originale o spiegata non è disponibile.');return;
-  }
-  glossaryRequest.current?.abort();
-  const controller=new AbortController();glossaryRequest.current=controller;
-  setGlossaryBusy(true);setGlossaryError('');
-  try{
-   const items=await requestLegacyGlossaryV140({
-    originalText,explainedText:explainedFullText,signal:controller.signal});
-   if(controller.signal.aborted)return;
-   const saved=await saveLegacyGlossaryV140(glossaryKey,items);
-   if(!controller.signal.aborted){
-    setManualGlossary(saved);
-    if(!saved.glossary.length)setGlossaryError('Nessun termine tecnico riconosciuto in questa pagina.');
-   }
-  }catch(error){
-   if(!controller.signal.aborted)
-    setGlossaryError(error?.message||'Definizioni non disponibili.');
-  }finally{
-   if(glossaryRequest.current===controller){
-    glossaryRequest.current=null;setGlossaryBusy(false);
-   }
-  }
  }
  async function explainAgain(){
   if(!page||busy)return;
@@ -224,13 +226,13 @@ export default function ExplainedReaderV122({book,bookId='',bookTitle='',chapter
      {glossary.map((n,i)=><div key={n.term+'-'+i} className="sb-explained-definition">
       <strong>{visibleReadingTextV148(n.term)}</strong><p><RichText value={n.definition}/></p>
      </div>)}
-     {glossary.length===0&&<div className="sb-explained-glossary-request">
-      <p>Questa pagina non ha definizioni salvate.</p>
-      <button type="button" disabled={glossaryBusy}
+     {(glossary.length===0||glossaryError)&&<div className="sb-explained-glossary-request">
+      <p role="status">{glossaryBusy?'Ricerca automatica dei termini…':glossaryError?'Recupero non riuscito.': 'Nessuna definizione disponibile per i termini di questa pagina.'}</p>
+      <button type="button" disabled={glossaryBusy||!canRecover}
        onClick={()=>void defineLegacyTerms()}>
-       {glossaryBusy?'Definizioni in corso…':'Definisci termini'}
+       {glossaryBusy?'Definizioni in corso…':'Riprova definizioni'}
       </button>
-      <small>Solo su richiesta. Il riassunto e la sua velocità restano invariati.</small>
+      <small>Recupero separato dal riassunto, senza riscrivere la pagina.</small>
      </div>}
      {glossaryError&&<small role="alert" className="sb-explained-glossary-error">{glossaryError}</small>}
     </aside>}

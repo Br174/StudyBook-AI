@@ -177,8 +177,8 @@ try{
  const app=readFileSync('src/AppV15.jsx','utf8');
  assert.ok(app.includes('glossaryPrecisionV140:true'),
   'New Android app must select the V140 contract');
- assert.ok(!component.includes('useEffect(()=>void defineLegacyTerms()'),
-  'No automatic Gemini glossary calls while importing or reading');
+ assert.ok(component.includes('needsGlossaryV150(explainedFullText,merged)'),
+  'LAB150: reader recovers missing definitions, without changing generator calls');
 
  // The model tends to oversimplify? Learn from the first successful packet,
  // then adjust the TARGET of the NEXT packet without repeating ANY page.
