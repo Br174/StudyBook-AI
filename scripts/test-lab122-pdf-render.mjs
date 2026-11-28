@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {inflateSync} from 'node:zlib';
 import {originalExplainedPagesV122,EXPLAINED_POLICY_V122,
  auditExplainedPageV122} from '../src/lib/explainedPolicyV122.js';
 import {composeExplainedSheetsV122} from '../src/lib/explainedLayoutV122.js';
@@ -47,6 +48,35 @@ assert.equal(Buffer.from(bytes.subarray(0,4)).toString(),'%PDF');
 assert.ok(bytes.length>5000);
 assert.equal(out.sourcePages,30);
 assert.ok(out.additionalPages>=2);
+// LAB149: inspect actual PDF content streams, not merely CSS or source constants.
+const pdfString=Buffer.from(bytes).toString('latin1');
+const draws=[];
+for(const match of pdfString.matchAll(/stream\r?\n([\s\S]*?)\r?\nendstream/g)){
+ let stream;
+ try{stream=inflateSync(Buffer.from(match[1],'latin1')).toString('latin1');}catch{continue;}
+ let color=null,font=null;
+ for(const line of stream.split(/\r?\n/)){
+  const rgb=line.match(/^([\d.]+) ([\d.]+) ([\d.]+) rg$/);
+  if(rgb)color=rgb.slice(1).map(Number);
+  const gray=line.match(/^([\d.]+) g$/);
+  if(gray)color=Array(3).fill(Number(gray[1]));
+  const face=line.match(/^\/(F\d+) [\d.]+ Tf$/);
+  if(face)font=face[1];
+  const draw=line.match(/^\((.*)\) Tj$/);
+  if(draw)draws.push({text:draw[1],color,font});
+ }
+}
+const near=(actual,wanted)=>actual?.length===3&&actual.every((x,i)=>Math.abs(x-wanted[i]/255)<.015);
+const black=[32,33,36],blue=[23,103,171];
+const labels=draws.filter(x=>/^(norma|imperativa|norma imperativa)$/.test(x.text));
+assert.ok(labels.length>0,'PDF glossary term text must actually be drawn');
+assert.ok(labels.some(x=>x.font==='F2'&&near(x.color,black)),'PDF term must be black bold');
+assert.ok(!labels.some(x=>near(x.color,blue)),'No technical term may be drawn in heading blue');
+const headings=draws.filter(x=>/^(Le norme|La disciplina)$/.test(x.text));
+assert.ok(headings.length>0,'Chapter or section title must actually be drawn');
+assert.ok(headings.every(x=>x.font==='F2'&&near(x.color,blue)),'PDF headings must remain blue bold');
+console.log('LAB149 PDF PASS: actual text operators confirm black bold terms and blue bold headings.');
+
 console.log(JSON.stringify({test:'LAB122_PDF',passed:true,originalPages:30,
  printedSheets:out.outputPages,bis:layout.pages.filter(p=>p.label.includes('bis')).length,
  bytes:bytes.length}));
