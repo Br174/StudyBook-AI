@@ -9,10 +9,11 @@ import {requestPageReformulationV132,applyApprovedReformulationsV132} from '../l
 import {readReformulationsV132,acceptReformulationV132} from '../lib/reformulationsStoreV132.js';
 import './ExplainedReaderV122.css';
 
-function RichText({value}){
- return <>{String(value||'').split(/(\\*\\*\\([^)\\n]+\\)\\*\\*)/gu).filter(Boolean).map((part,i)=>
-  /^\\*\\*\\([^)\\n]+\\)\\*\\*$/u.test(part)?
-   <strong key={i}>{part.slice(2,-2)}</strong>:<React.Fragment key={i}>{part}</React.Fragment>)}</>;
+import {readingRunsV148,visibleReadingTextV148} from '../lib/readingTypographyV148.js';
+export function RichText({value,glossary=[]}){
+ return <>{readingRunsV148(value,glossary).map((run,i)=>run.kind==='plain'?
+  <React.Fragment key={i}>{run.text}</React.Fragment>:
+  <strong key={i} className={run.kind==='term'?'sb-term148':'sb-bold148'}>{run.text}</strong>)}</>;
 }
 
 export default function ExplainedReaderV122({book,bookId='',bookTitle='',chapterIndex=0,onClose,onStudy,onReformulated}){
@@ -212,16 +213,16 @@ export default function ExplainedReaderV122({book,bookId='',bookTitle='',chapter
    <div className={'sb-explained-grid'+(showGlossarySidebar?'':' sb-explained-no-glossary')}>
     <div className="sb-explained-body">
      {page.rows.map((r,i)=><div key={page.label+'-'+i} className="sb-explained-paragraph">
-      {r.kind==='chapter-title'?<h2>{r.text}</h2>:
-       r.kind==='section-title'?<h3>{r.text}</h3>:
-       <p><RichText value={r.text}/></p>}
+      {r.kind==='chapter-title'?<h2>{visibleReadingTextV148(r.text)}</h2>:
+       r.kind==='section-title'?<h3>{visibleReadingTextV148(r.text)}</h3>:
+       <p><RichText value={r.text} glossary={glossary}/></p>}
      </div>)}
     </div>
     {showGlossarySidebar&&<aside className="sb-explained-sidebar"
       aria-label={'Glossario, in ordine dall’alto: pagina '+page.label}>
      <strong className="sb-explained-sidebar-title">Termini utili</strong>
      {glossary.map((n,i)=><div key={n.term+'-'+i} className="sb-explained-definition">
-      <strong>{n.term}</strong><p>{n.definition}</p>
+      <strong>{visibleReadingTextV148(n.term)}</strong><p><RichText value={n.definition}/></p>
      </div>)}
      {glossary.length===0&&<div className="sb-explained-glossary-request">
       <p>Questa pagina non ha definizioni salvate.</p>
@@ -244,9 +245,9 @@ export default function ExplainedReaderV122({book,bookId='',bookTitle='',chapter
     {rewriteError&&<p role="alert">{rewriteError}</p>}
     {candidate&&<>
      <article className="sb-rewrite-preview">
-      {candidate.segments.map(seg=><p key={seg.id}><RichText value={seg.text}/></p>)}
+      {candidate.segments.map(seg=><p key={seg.id}><RichText value={seg.text} glossary={candidate.glossary||[]}/></p>)}
       {candidate.glossary?.length>0&&<details><summary>Termini utili</summary>
-       {candidate.glossary.map((g,i)=><p key={i}><b>{g.term}</b>: {g.definition}</p>)}
+       {candidate.glossary.map((g,i)=><p key={i}><b className="sb-term148">{visibleReadingTextV148(g.term)}</b>: <RichText value={g.definition}/></p>)}
       </details>}
       <small>Riduzione effettiva: {Number(candidate.review?.reduction||0).toFixed(1)}% · Obiettivo circa 50%</small>
       {!candidate.review?.sizeCompliant&&<p role="status">La riduzione è distante dal 50%. Può premere «Riformula ancora» se preferisce una nuova proposta.</p>}
@@ -262,7 +263,7 @@ export default function ExplainedReaderV122({book,bookId='',bookTitle='',chapter
    {error&&<p role="alert" className="sb-explained-notice">{error}</p>}
    {simple?.text&&<article aria-label={'Ulteriore spiegazione pagina '+page.label}>
     <strong>In parole semplici · Pagina {page.label}</strong>
-    <p style={{whiteSpace:'pre-wrap'}}>{simple.text}</p>
+    <p style={{whiteSpace:'pre-wrap'}}><RichText value={simple.text} glossary={glossary}/></p>
    </article>}
   </div>
  </section>;
