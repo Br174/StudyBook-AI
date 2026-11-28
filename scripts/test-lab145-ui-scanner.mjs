@@ -5,6 +5,38 @@ import {saveLibraryBook,listLibraryBooks,getLibraryBook,setSharedBookCoverV145,s
 import {visibleSensorRectV145,fullQuadV145,validQuadV145,projectQuadV145,rectifiedSizeV145} from '../src/lib/scannerGeometryV145.js';
 import {readFileSync} from 'node:fs';
 const fp='a'.repeat(64),other='b'.repeat(64);
+// Build a genuine version-3 archive before invoking any LAB145 storage code.
+const requestValue=r=>new Promise((resolve,reject)=>{r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});
+const legacyOpen=indexedDB.open('studybook-ai',3);
+legacyOpen.onupgradeneeded=()=>{
+ const db=legacyOpen.result;
+ const books=db.createObjectStore('books',{keyPath:'id'});
+ for(const key of ['updatedAt','profileId','subject'])books.createIndex(key,key);
+ db.createObjectStore('bookSummaries',{keyPath:'id'});
+ db.createObjectStore('bookStudyCheckpoints',{keyPath:'id'});
+ db.createObjectStore('profiles',{keyPath:'id'}).createIndex('updatedAt','updatedAt');
+};
+const legacyDb=await requestValue(legacyOpen);
+const legacyWrite=legacyDb.transaction(['books','bookSummaries','bookStudyCheckpoints','profiles'],'readwrite');
+const committed=new Promise((resolve,reject)=>{legacyWrite.oncomplete=resolve;legacyWrite.onerror=()=>reject(legacyWrite.error);legacyWrite.onabort=()=>reject(legacyWrite.error);});
+legacyWrite.objectStore('books').put({id:'legacy-v3',fileName:'Libro preesistente',profileId:'default',originalFile:new Blob(['originale intatto']),sourceData:{sourceFormat:'pdf',originalFingerprint:fp,fullText:'testo originale'},studyBook:{chapters:[]},metadata:{pages:653,hasProcessed:true}});
+legacyWrite.objectStore('bookSummaries').put({id:'legacy-v3',fileName:'Libro preesistente',profileId:'default',metadata:{pages:653,hasProcessed:true,geminiEditionVerified:57}});
+legacyWrite.objectStore('bookStudyCheckpoints').put({id:'legacy-v3',editionV36:{complete:false,verifiedChunkVariants:57}});
+legacyWrite.objectStore('profiles').put({id:'default',name:'Profilo precedente'});
+await committed;legacyDb.close();
+const migrated=(await listLibraryBooks()).find(x=>x.id==='legacy-v3');
+assert.equal(migrated.metadata.sourceFingerprint,fp);
+assert.equal(migrated.metadata.geminiEditionVerified,57);
+const originalRecord=await getLibraryBook('legacy-v3');
+assert.equal(await originalRecord.originalFile.text(),'originale intatto');
+assert.equal(originalRecord.sourceData.fullText,'testo originale');
+assert.equal(originalRecord.studyBook.editionsV36.verifiedChunkVariants,57);
+const migratedDb=await requestValue(indexedDB.open('studybook-ai'));
+assert.equal(migratedDb.version,4);
+assert.equal((await requestValue(migratedDb.transaction('profiles').objectStore('profiles').get('default'))).name,'Profilo precedente');
+migratedDb.close();
+console.log('LAB145 migration PASS: version 3 to 4, original bytes, profile and 57-page checkpoint unchanged.');
+
 const original={id:'a',fileName:'Filosofia',profileId:'default',metadata:{sourceFingerprint:fp},coverOriginal:'original'};
 const derivative={...original,id:'b',fileName:'Filosofia riassunto',coverCustom:'manual'};
 const scan={...original,id:'scan',metadata:{sourceFormat:'scan',sourceFingerprint:fp},coverOriginal:'scan-photo'};
