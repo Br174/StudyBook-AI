@@ -11,7 +11,7 @@ import StudyPhaseProgressV59 from './StudyPhaseProgressV59.jsx';
 
 const titleOf = name => String(name || 'Documento').replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim();
 export function HomeDashboardV16({
-  status, libraryItems = [], archivedScans = [], importing, generating,
+  status, libraryItems = [], archivedScans = [], importing, generating, scannerLocked=generating,
   onScanner, onImport, onScannerArchive, onCategory, onRecentScan,
   onOpenOriginal, onContinueBook, onViewAll, documentData, fileName,
   scanContent, onCreateBook, progressPercent, workPhase='idle',homeAction='create',sourceFormat=null,
@@ -75,7 +75,7 @@ export function HomeDashboardV16({
   return <section className={scannerActive ? 'sb-screen sb-home-screen sb-home-v16 sb-home-scanning' : 'sb-screen sb-home-screen sb-home-v16'}>
     <div className="sb-home-primary">
       <div className="sb-home-source-actions">
-        <button onClick={onScanner} disabled={importing||generating}><StudyIcon name="scanner" size={25}/><strong>Scanner</strong></button>
+        <button onClick={onScanner} disabled={importing||scannerLocked}><StudyIcon name="scanner" size={25}/><strong>Scanner</strong></button>
         <button onClick={onImport} disabled={importing||generating}><StudyIcon name="book" size={25}/><strong>PDF / eBook</strong></button>
       </div>
       <div className="sb-home-library-actions">
