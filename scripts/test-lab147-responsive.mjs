@@ -37,13 +37,16 @@ try{
   const style=await page.evaluate(()=>{
    const root=document.querySelector('.sb-explained-reader');
    const nodes=[...root.querySelectorAll('h2,h3,.sb-term148,.sb-explained-sidebar-title,.sb-explained-definition>strong')];
-   return {nodes:nodes.map(e=>({text:e.textContent,color:getComputedStyle(e).color,weight:Number(getComputedStyle(e).fontWeight)})),body:root.querySelector('.sb-explained-body p').textContent,bodyColor:getComputedStyle(root.querySelector('.sb-explained-body p')).color};
+   return {nodes:nodes.map(e=>({text:e.textContent,term:e.matches('.sb-term148,.sb-explained-definition>strong'),color:getComputedStyle(e).color,weight:Number(getComputedStyle(e).fontWeight)})),body:root.querySelector('.sb-explained-body p').textContent,bodyColor:getComputedStyle(root.querySelector('.sb-explained-body p')).color,definitionColor:getComputedStyle(root.querySelector('.sb-explained-definition>p')).color,definitionWeight:Number(getComputedStyle(root.querySelector('.sb-explained-definition>p')).fontWeight)};
   });
   assert.equal(style.nodes.length,6);
-  assert.ok(style.nodes.every(n=>n.color==='rgb(23, 103, 171)'&&n.weight>=700),JSON.stringify(style));
+  assert.equal(style.nodes.filter(n=>n.term).length,3);
+  assert.ok(style.nodes.every(n=>n.color===(n.term?'rgb(32, 33, 36)':'rgb(23, 103, 171)')&&n.weight>=700),JSON.stringify(style));
+  assert.equal(style.definitionColor,'rgb(32, 33, 36)');
+  assert.equal(style.definitionWeight,400);
   assert.equal(style.body,'La validità e l’efficacia. 2 * 3.');
   assert.equal(style.bodyColor,'rgb(32, 33, 36)');
-  console.log('LAB148 browser PASS '+width+'x'+height+' bold blue terms and headings');
+  console.log('LAB149 browser PASS '+width+'x'+height+' black bold terms, blue headings and normal definitions');
   await page.close();
  }
 }finally{await browser?.close();await server.close();}
