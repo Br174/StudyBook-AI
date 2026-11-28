@@ -80,6 +80,9 @@ export function reserveUnreadPageV127(original){
    semanticCertified:false}};
 }
 export function reserveAcceptedV127(original,record){
+ // A recovered PDF page must never inherit an earlier unread-source reserve.
+ if(record?.review?.sourceUnavailableV143===true&&original?.sourceUnavailableV143!==true)return false;
+ if(original?.sourceUnavailableV143===true&&record?.review?.sourceUnavailableV143!==true)return false;
  if(record?.review?.provisionalOriginal===true){
   // A PDF-only original may legitimately contain square brackets, citations
   // or ellipses that must never be interpreted as Gemini placeholders.
