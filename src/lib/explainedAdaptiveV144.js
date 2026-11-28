@@ -22,7 +22,7 @@ export function nextTargetV144(current,observations=[]){
 }
 export function adaptiveStateV144(prior={},legacy={}){
  const x=prior||{};
- const drafts=num(legacy.draftUnitsSaved,0),good=num(legacy.verifiedChunkVariants,0);
+ const drafts=num(legacy?.draftUnitsSaved,0),good=num(legacy?.verifiedChunkVariants,0);
  const poorLegacy=drafts>=20&&good/drafts<0.45;
  return {cap:Math.round(clamp(num(x.cap,poorLegacy?20000:40000),8000,40000)),
   bad:clamp(num(x.bad,0),0,1),good:clamp(num(x.good,0),0,1),
