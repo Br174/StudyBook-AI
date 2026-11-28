@@ -13,7 +13,7 @@ function richLine(pdf,line,x,y,size){
  let cursor=x;
  for(const run of Array.isArray(line)?line:readingRunsV148(line)){
   pdf.setFont('helvetica',run.kind==='plain'?'normal':'bold');
-  pdf.setTextColor(...(run.kind==='term'?READING_BLUE_RGB_V148:[32,33,36]));
+  pdf.setTextColor(32,33,36);
   pdf.setFontSize(size);pdf.text(run.text,cursor,y);
   cursor+=pdf.getTextWidth(run.text);
  }
@@ -106,7 +106,7 @@ export async function exportExplainedPdfV122(book,fileName,{
    }
    let sideY=row.y+4;
    for(const note of row.notes||[]){
-    pdf.setTextColor(...READING_BLUE_RGB_V148);pdf.setFont('helvetica','bold');pdf.setFontSize(9.3);
+    pdf.setTextColor(32,33,36);pdf.setFont('helvetica','bold');pdf.setFontSize(9.3);
     const titleLines=measuredWrapV148(pdf,note.term,sheet.glossaryWidth,'glossary-title');
     for(const line of titleLines){pdf.text(clean(line),asideX,sideY);sideY+=4.1;}
     pdf.setTextColor(32,33,36);pdf.setFont('helvetica','normal');pdf.setFontSize(9.2);
