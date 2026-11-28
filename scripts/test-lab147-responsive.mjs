@@ -32,6 +32,18 @@ try{
    assert.deepEqual(errors,[],screen+' runtime errors');
    console.log('LAB147 browser PASS '+width+'x'+height+' '+screen+'; viewport and inner bounds verified');
   }
+  await page.evaluate(()=>window.renderLab147('typography'));
+  await page.locator('.sb-term148').first().waitFor({state:'visible'});
+  const style=await page.evaluate(()=>{
+   const root=document.querySelector('.sb-explained-reader');
+   const nodes=[...root.querySelectorAll('h2,h3,.sb-term148,.sb-explained-sidebar-title,.sb-explained-definition>strong')];
+   return {nodes:nodes.map(e=>({text:e.textContent,color:getComputedStyle(e).color,weight:Number(getComputedStyle(e).fontWeight)})),body:root.querySelector('.sb-explained-body p').textContent,bodyColor:getComputedStyle(root.querySelector('.sb-explained-body p')).color};
+  });
+  assert.equal(style.nodes.length,6);
+  assert.ok(style.nodes.every(n=>n.color==='rgb(23, 103, 171)'&&n.weight>=700),JSON.stringify(style));
+  assert.equal(style.body,'La validità e l’efficacia. 2 * 3.');
+  assert.equal(style.bodyColor,'rgb(32, 33, 36)');
+  console.log('LAB148 browser PASS '+width+'x'+height+' bold blue terms and headings');
   await page.close();
  }
 }finally{await browser?.close();await server.close();}
