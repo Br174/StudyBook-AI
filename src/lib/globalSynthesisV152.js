@@ -1,6 +1,7 @@
 import {Capacitor} from '@capacitor/core';
 import {loadResumeState,saveResumeState,deleteResumeState} from './resumeStore.js';
 import {readGeminiPause,registerGeminiPause} from './geminiQuotaControllerV36.js';
+import {globalPauseErrorV154} from './globalAutoResumeV154.js';
 import {GLOBAL_CONTRACT,sourceBlocksV152,groupNotesV152,validatePlanV152,validateOutputV152} from './globalSynthesisPolicyV152.js';
 const key=id=>'studybook-global-v152:'+id;
 const publishedKey=id=>key(id)+':ready';
@@ -11,7 +12,7 @@ export async function deleteGlobalV152(id){await deleteResumeState(key(id));awai
 async function persist(id,state){if(!await saveResumeState(key(id),state))throw Error('Impossibile salvare la sintesi sul dispositivo.');}
 async function invoke(mode,payload,signal){
  const pause=await readGeminiPause();
- if(pause)throw Error('Gemini in pausa: riprendi dopo '+(pause.retryAt||'la riattivazione del servizio')+'.');
+ if(pause)throw globalPauseErrorV154(pause,mode);
  const base=Capacitor.isNativePlatform()?'https://studybook-ai-synthesis152.brunoverlezza.workers.dev':'';
  const c=new AbortController(),abort=()=>c.abort();signal?.addEventListener('abort',abort,{once:true});
  if(signal?.aborted)c.abort();
@@ -19,7 +20,7 @@ async function invoke(mode,payload,signal){
  try{
   const r=await fetch(base+'/api/global/v152',{method:'POST',signal:c.signal,headers:{'Content-Type':'application/json'},body:JSON.stringify({mode,payload})});
   const data=await r.json().catch(()=>null);
-  if(!r.ok){if(data?.quota)await registerGeminiPause(data.quota);throw Object.assign(Error(data?.error||'Servizio sintesi non disponibile (HTTP '+r.status+').'),{code:data?.code||'GLOBAL_HTTP',status:r.status,stage:mode});}
+  if(!r.ok){if(data?.quota){const saved=await registerGeminiPause(data.quota);throw globalPauseErrorV154(saved,mode);}throw Object.assign(Error(data?.error||'Servizio sintesi non disponibile (HTTP '+r.status+').'),{code:data?.code||'GLOBAL_HTTP',status:r.status,stage:mode});}
   if(data?.contract!==GLOBAL_CONTRACT||data.engine!=='gemini-live')throw Error('Servizio sintesi non aggiornato.');
   return data.result;
  }catch(e){if(c.signal.aborted&&!signal?.aborted)throw Object.assign(Error('Tempo di risposta Gemini superato.'),{code:'GLOBAL_TIMEOUT',stage:mode});throw e;}finally{clearTimeout(timer);signal?.removeEventListener('abort',abort);}

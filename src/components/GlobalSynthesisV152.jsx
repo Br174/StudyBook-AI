@@ -5,6 +5,8 @@ import {readGlobalV152,deleteGlobalV152} from '../lib/globalSynthesisV152.js';
 import {VoiceButtonV151,VoiceWordsV151,useReadingVoiceV151,toggleVoiceV151} from './ReadingVoiceV151.jsx';
 import {leaveBookVoiceV151} from '../lib/bookSpeechV151.js';
 import StudyMode from './StudyMode.jsx';
+import {globalPauseLabelV154} from '../lib/globalAutoResumeV154.js';
+import './GlobalSynthesisV154.css';
 export async function exportGlobalV152(state){
  const doc=new jsPDF({unit:'mm',format:'a4',compress:true});
  let y=18;const width=176,margin=17;
@@ -28,7 +30,7 @@ export function GlobalReaderV152({id,state,accessibility,onClose}){
  function move(n){leaveBookVoiceV151(owner);setIndex(n);}
  const studyBook=useMemo(()=>({chapters:state.pages.map((x,i)=>({title:x.title||'Pagina '+x.label,pageStart:i+1,paragraphs:[{original:x.text,summary:x.text,dsaSummary:x.text,sourcePageStart:i+1,sourcePageEnd:i+1,glossary:[]}]}))}),[state]);
  if(study)return <StudyMode book={studyBook} sourceBook={studyBook} bookTitle={state.title} bookId={owner} initialMode="study" chapterIndex={chapter} onChapterChange={setChapter} accessibility={accessibility} dsaMode={true} onClose={()=>setStudy(false)}/>;
- return <section className="sb-independent146" aria-label="Sintesi generale">
+ return <section className="sb-independent146 sb-global154" aria-label="Sintesi generale">
   <header className="sb-independent146-header"><button onClick={onClose}>← Indietro</button><strong>Sintesi generale</strong><button onClick={()=>void exportGlobalV152(state).catch(e=>setError(e.message))}>PDF</button></header>
   <article className="sb-explained-sheet">
    <header className="sb-voice-heading151"><strong>{state.title} · Pagina {p.label}</strong><VoiceButtonV151 playing={voice.playing&&voice.owner===owner} onClick={()=>toggleVoiceV151({state:voice,owner,mode:'global',items,label:p.label,offset,settings:accessibility,title:state.title})}/></header>
@@ -47,10 +49,16 @@ export function GlobalLibraryV152({items,accessibility,onOpen,onRefresh,onRepeat
  return <div>{records.length?records.map(({item,state})=><article key={item.id} className="sb-rework-book-card"><strong>{item.fileName}</strong><p>{state.pages.length} pagine · Sintesi generale</p><button onClick={()=>onOpen(item.id,state)}>Leggi / Studia</button><button onClick={()=>void exportGlobalV152(state)}>Scarica PDF</button><button onClick={()=>onRepeat?.(item.id,'global')}>Ripeti sintesi generale</button><button onClick={async()=>{if(window.confirm('Eliminare soltanto la sintesi generale?')){await deleteGlobalV152(item.id);setRecords(old=>old.filter(x=>x.item.id!==item.id));onRefresh?.();}}}>Elimina sintesi</button></article>):<p>Nessuna sintesi generale completata.</p>}</div>;
 }
 export function GlobalChoiceV152({job,onConfirm,onCancel}){
- const [choice,setChoice]=useState(null),[deep,setDeep]=useState(!job.repeat);
+ const [choice,setChoice]=useState(null),[deep,setDeep]=useState(job.deep153??!job.repeat);
  useEffect(()=>setChoice(job.repeat?job.state?.plan?.recommended:job.state?.selected||job.state?.plan?.recommended||null),[job.state?.plan,job.repeat]);
- return <section className="sb-independent146" aria-label="Prepara sintesi generale"><header className="sb-independent146-header"><strong>Sintesi generale</strong><button disabled={job.busy} onClick={onCancel}>Chiudi</button></header><article className="sb-settings-card"><h2>{job.title}</h2>
- {job.busy?<p role="status">{job.progress||'Analisi in corso…'}</p>:job.error?<><p role="alert">{job.error}</p><button className="primary-button" type="button" onClick={()=>onConfirm(null,deep)}>Riprendi dal checkpoint</button>{job.state?.selected&&<p>Ripresa della sintesi di {job.state.selected} pagine, senza ripetere l’analisi.</p>}</>:job.state?.plan?<><p>{job.state.plan.reason}</p><div style={{display:'grid',gridTemplateColumns:'repeat(2,minmax(0,1fr))',gap:8}}>{job.state.plan.options.map(x=><button type="button" key={x.pages} aria-pressed={choice===x.pages} style={{padding:14,borderRadius:12,background:choice===x.pages?'#1767ab':'#fff',color:choice===x.pages?'white':'#1767ab',border:'1px solid #1767ab'}} onClick={()=>setChoice(x.pages)}><strong>{x.pages} pagine</strong><br/>{x.label}{x.pages===job.state.plan.recommended&&<><br/>Consigliata dall’AI</>}</button>)}</div><label style={{display:'flex',alignItems:'flex-start',gap:8,margin:'16px 0'}}><input type="checkbox" checked={deep} onChange={e=>setDeep(e.target.checked)}/> Avvia poi automaticamente il riassunto al 50%</label><button className="primary-button" type="button" style={{width:'100%',marginBottom:8}} disabled={!choice} onClick={()=>onConfirm(choice,deep)}>Avvia sintesi</button></>:null}
- {!job.busy&&!job.repeat&&<button className="secondary-button" type="button" style={{width:'100%',marginTop:8}} onClick={()=>onConfirm(0,true)}>Solo riassunto al 50%</button>}
- </article></section>;
+ const pauseTime=globalPauseLabelV154(job.pause);
+ return <section className="sb-independent146 sb-global154" aria-label="Prepara sintesi generale">
+  <header className="sb-independent146-header"><strong>Sintesi generale</strong><button type="button" disabled={job.busy} onClick={onCancel}>Chiudi</button></header>
+  <article className="sb-settings-card sb-global154-card"><h2>{job.title}</h2>
+   {job.busy?<div className="sb-global154-notice" role="status"><strong>Elaborazione in corso</strong><p>{job.progress||'Analisi in corso…'}</p><div className="sb-global154-progress" aria-hidden="true"><span/></div></div>:
+    job.error?<><div className="sb-global154-notice" role="status"><strong>{pauseTime?'Ripresa automatica programmata':'Elaborazione sospesa'}</strong><p>{job.error}</p>{pauseTime&&<><p className="sb-global154-time">{pauseTime}</p><p>Non occorre premere alcun pulsante. La sintesi ripartirà automaticamente dal checkpoint con l’app attiva; se Android la sospende, riprenderà alla riapertura.</p></>}{job.count154&&<p>Sintesi di {job.count154} pagine · {job.state?.pages?.length||0} salvate.</p>}</div><button className="primary-button sb-global154-action" type="button" onClick={()=>onConfirm(null,deep)}>Riprendi dal checkpoint</button></>:
+    job.state?.plan?<><p className="sb-global154-reason">{job.state.plan.reason}</p><div className="sb-global154-options">{job.state.plan.options.map(x=><button type="button" key={x.pages} aria-pressed={choice===x.pages} className="sb-global154-option" onClick={()=>setChoice(x.pages)}><strong>{x.pages} pagine</strong><span>{x.label}</span>{x.pages===job.state.plan.recommended&&<small>Consigliata dall’AI</small>}</button>)}</div><label className="sb-global154-toggle"><span>Avvia poi automaticamente il riassunto al 50%</span><input type="checkbox" checked={deep} onChange={e=>setDeep(e.target.checked)}/><span className="sb-global154-switch" aria-hidden="true"/></label><button className="primary-button sb-global154-action" type="button" disabled={!choice} onClick={()=>onConfirm(choice,deep)}>Avvia sintesi</button></>:null}
+   {!job.busy&&!job.repeat&&<button className="secondary-button sb-global154-action" type="button" onClick={()=>onConfirm(0,true)}>Solo riassunto al 50%</button>}
+  </article>
+ </section>;
 }

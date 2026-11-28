@@ -4,7 +4,8 @@ import {ensureEpubLogicalPagesV142} from './lib/epubLogicalPagesV142.js';
 import {buildEpubStudyShellV142} from './lib/epubStudyShellV142.js';
 import {preparePdfStudySourceV143,buildPdfStudyShellV143,samePdfPageMapV143} from './lib/pdfStudyShellV143.js';
 import { buildStudyBook, refineParagraphWithAi, summaryLevels } from './lib/studyEngineV10.js';
-import { markResumeStatePublished } from './lib/resumeStore.js';
+import { markResumeStatePublished,loadResumeState,saveResumeState,deleteResumeState } from './lib/resumeStore.js';
+import {scheduleGlobalWakeV154,globalPauseErrorV154} from './lib/globalAutoResumeV154.js';
 import { exportDocx, exportEpub, exportHtml, exportJson, exportMarkdown, exportOdt, exportPdf, exportRtf, exportTxt, printStudyBook } from './lib/exporters.js';
 import {
   createLibraryId,
@@ -244,6 +245,8 @@ export default function AppV14() {
   const [libraryItems, setLibraryItems] = useState([]);
   const [globalJob152,setGlobalJob152]=useState(null),[globalReading152,setGlobalReading152]=useState(null),[globalReady152,setGlobalReady152]=useState(null);
   const globalLock152=useRef(false);
+  const globalPendingRef154=useRef(null);
+  const globalRestoreRef154=useRef(null);
   const [reworkCatalog,setReworkCatalog]=useState({states:{},pdfs:[]});
   const [libraryBusy, setLibraryBusy] = useState(false);
   const [libraryInitialView, setLibraryInitialView] = useState('all');
@@ -288,7 +291,7 @@ export default function AppV14() {
   );
   const progressPercent = progress.total ? Math.round((progress.done / progress.total) * 100) : 0;
   const currentIncomplete=Boolean(studyBook?.editionsV36&&studyBook.editionsV36.complete!==true&&documentData);
-  const processingBusy146=generating||importing||resumeBusy||Boolean(currentIncomplete)||Boolean(globalJob152?.busy);
+  const processingBusy146=generating||importing||resumeBusy||Boolean(currentIncomplete)||Boolean(globalJob152);
   const scanLocked146=generating&&documentData?.sourceFormat==='scan';
   const queueCount146=queue146.filter(x=>x.profileId===activeProfileId).length;
   const homeAction=studyHomeAction({
@@ -306,7 +309,7 @@ export default function AppV14() {
     const activeEdition=studyBook?.editionsV36?.complete===false?studyBook.editionsV36:null;
     if(studyBook?.editionsV36?.complete===true&&libraryId===resumeCandidate?.id)return;
     const editions=activeEdition||resumeCandidate?.edition;
-    if(generating||importing||libraryBusy||openBookLock145.current||resumeExecutionRef.current||resumeBusy||queueDispatch146.current||(!activeEdition&&queueCount146>0&&!queuedPause146&&queue146.some(q=>q.id===resumeCandidate?.id&&q.profileId===activeProfileId))||!editions||editions.complete)return;
+    if(globalJob152||globalLock152.current||globalPendingRef154.current||generating||importing||libraryBusy||openBookLock145.current||resumeExecutionRef.current||resumeBusy||queueDispatch146.current||(!activeEdition&&queueCount146>0&&!queuedPause146&&queue146.some(q=>q.id===resumeCandidate?.id&&q.profileId===activeProfileId))||!editions||editions.complete)return;
     const currentKey=activeEdition?libraryId:resumeCandidate?.id;
     // LAB73: saving full-page drafts is actual progress even before final certification.
     const verified=(Number(editions.verifiedChunkVariants)||0)+
@@ -339,7 +342,7 @@ export default function AppV14() {
       // Android can freeze timers or omit a visibility/focus event. Re-arm
       // THIS SAME timer with a slow fallback while hidden or another writer
       // is active. Never send Gemini work until the page is foreground-visible.
-      if(resumeBusy||generating||importing||libraryBusy||queueDispatch146.current||openBookLock145.current){
+      if(globalJob152||globalLock152.current||globalPendingRef154.current||resumeBusy||generating||importing||libraryBusy||queueDispatch146.current||openBookLock145.current){
         schedule(2500);return;
       }
       const recheck=autoResumeRecheckDelayV137(decision,plan,Date.now());
@@ -386,7 +389,7 @@ export default function AppV14() {
     studyBook?.editionsV36?.comprehensionV126?.verifiedPages,
     studyBook?.editionsV36?.quota?.retryAt,resumeCandidate?.id,
     resumeCandidate?.edition?.updatedAt,resumeCandidate?.edition?.status,
-    resumeCandidate?.edition?.verifiedChunkVariants]);
+    resumeCandidate?.edition?.verifiedChunkVariants,globalJob152?.id]);
 
   useEffect(()=>{try{localStorage.setItem('studybook:queue146',JSON.stringify(queue146))}catch{setQueueNotice146('Coda disponibile solo in questa sessione: memoria locale non disponibile.')}},[queue146]);
   function queueBook146(record){
@@ -399,7 +402,7 @@ export default function AppV14() {
     setQueueNotice146('Libro aggiunto alla coda. Il lavoro attuale continua.');
   }
   useEffect(()=>{
-    const candidate=nextQueuedBookV146(queue146,{busy:generating||importing||libraryBusy||resumeBusy||resumeExecutionRef.current||queueDispatch146.current||openBookLock145.current||queuedPause146,
+    const candidate=nextQueuedBookV146(queue146,{busy:Boolean(globalJob152)||globalLock152.current||Boolean(globalPendingRef154.current)||generating||importing||libraryBusy||resumeBusy||resumeExecutionRef.current||queueDispatch146.current||openBookLock145.current||queuedPause146,
       activeIncomplete:currentIncomplete||Boolean(resumeCandidate&&!queue146.some(q=>q.id===resumeCandidate.id&&q.profileId===activeProfileId)),profileId:activeProfileId});
     if(!candidate)return;
     // Single existing Gemini runner; no second concurrent generator.
@@ -407,7 +410,7 @@ export default function AppV14() {
     // remains the only scheduled Gemini wake. Acquire ownership before I/O.
     const dispatch=async()=>{
       if(typeof document!=='undefined'&&document.visibilityState==='hidden')return;
-      if(queueDispatch146.current||resumeExecutionRef.current||openBookLock145.current)return;
+      if(globalLock152.current||globalPendingRef154.current||queueDispatch146.current||resumeExecutionRef.current||openBookLock145.current)return;
       queueDispatch146.current=true;
       try{
         const record=await getLibraryBook(candidate.id);
@@ -434,7 +437,7 @@ export default function AppV14() {
     if(typeof document!=='undefined')document.addEventListener('visibilitychange',onVisible);
     void dispatch();
     return()=>{if(typeof document!=='undefined')document.removeEventListener('visibilitychange',onVisible);};
-  },[queue146,queuedPause146,generating,importing,libraryBusy,resumeBusy,currentIncomplete,activeProfileId,resumeCandidate?.id]);
+  },[queue146,queuedPause146,generating,importing,libraryBusy,resumeBusy,currentIncomplete,activeProfileId,resumeCandidate?.id,globalJob152?.id]);
   function navigateTo(nextScreen, { replace = false } = {}) {
     if (!nextScreen || nextScreen === activeScreen) return;
     if (!replace) screenHistoryRef.current.push(activeScreen);
@@ -1746,30 +1749,107 @@ export default function AppV14() {
     }
   }
 
-  async function prepareSequence152(source= documentData,title=fileName,id=libraryId,original=sourceFile,repeat=false){
-    if(globalLock152.current||generating||importing||!source||!id)return;
+  const pendingGlobalKey154='studybook-global-auto-v154:'+activeProfileId;
+  async function clearGlobalPending154(){
+    globalPendingRef154.current=null;
+    await deleteResumeState(pendingGlobalKey154);
+  }
+  async function saveGlobalPending154(job,pause,count,deep){
+    const pending={id:job.id,profileId:activeProfileId,repeat:job.repeat,count,deep,pause};
+    globalPendingRef154.current=pending;
+    return saveResumeState(pendingGlobalKey154,pending);
+  }
+  async function globalFailure154(job,e,count=null,deep=!job.repeat){
+    const pause=e?.pause||null;
+    let error=e?.message||'Elaborazione interrotta.';
+    if(pause?.automatic&&pause.retryAt){
+      if(!await saveGlobalPending154(job,pause,count,deep))error+=' Ripresa dopo chiusura non disponibile: memoria locale non accessibile.';
+    }else await clearGlobalPending154();
+    setGlobalJob152({...job,busy:false,error,pause,stage154:count===null?'analysis':'write',count154:count,deep153:deep,state:await readGlobalDraftV152(job.id)||job.state});
+  }
+  async function prepareSequence152(source=documentData,title=fileName,id=libraryId,original=sourceFile,repeat=false){
+    if(globalLock152.current||generating||importing||resumeBusy||resumeExecutionRef.current||queueDispatch146.current||!source||!id)return;
     globalLock152.current=true;
-    const job={source,title,id,original,repeat,busy:true,progress:'Analisi dell’intero libro…'};
+    const job={source,title,id,original,repeat,busy:true,progress:'Analisi dell’intero libro…',stage154:'analysis'};
     setGlobalJob152(job);
     try{
       const state=await prepareGlobalV152(id,source,title,{onProgress:progress=>setGlobalJob152(old=>({...old,progress}))});
+      await clearGlobalPending154();
       setGlobalJob152({...job,state,busy:false});
-    }catch(e){setGlobalJob152({...job,busy:false,error:e.message});}
+    }catch(e){await globalFailure154(job,e);}
     finally{globalLock152.current=false;}
   }
   async function confirmSequence152(count,deep=true){
-    let job=globalJob152;if(!job||globalLock152.current)return;
-    if(count===null){const draft=await readGlobalDraftV152(job.id);if(draft?.plan&&draft.selected&&!draft.complete){count=draft.selected;job={...job,state:draft};deep=job.deep153??deep;}else{await prepareSequence152(job.source,job.title,job.id,job.original,job.repeat);return;}}
-    if(count===0){setGlobalJob152(null);await createStudyBook(job.source,job.title,{existingLibraryId:job.id,sourceFileForPdf:job.original,sourceFileForEpub:job.original});return;}
-    globalLock152.current=true;job={...job,deep153:deep};setGlobalJob152({...job,busy:true,error:'',progress:'Creazione sintesi…'});
+    let job=globalJob152;
+    if(!job||globalLock152.current||generating||importing||resumeBusy||resumeExecutionRef.current||queueDispatch146.current)return;
+    if(count===0){
+      globalLock152.current=true;
+      try{await clearGlobalPending154();setGlobalJob152(null);await createStudyBook(job.source,job.title,{existingLibraryId:job.id,sourceFileForPdf:job.original,sourceFileForEpub:job.original});}
+      finally{globalLock152.current=false;}return;
+    }
+    if(count===null){
+      // The saved stage distinguishes analysis from an explicitly selected writing job.
+      if(job.stage154==='analysis'){await prepareSequence152(job.source,job.title,job.id,job.original,job.repeat);return;}
+      const draft=await readGlobalDraftV152(job.id);
+      if(globalLock152.current)return;
+      if(draft?.plan&&draft.selected&&!draft.complete){count=job.count154??draft.selected;job={...job,state:draft};deep=job.deep153??deep;}
+      else if(job.count154&&job.state?.plan){count=job.count154;deep=job.deep153??deep;}
+      else{await prepareSequence152(job.source,job.title,job.id,job.original,job.repeat);return;}
+    }
+    if(globalLock152.current)return;
+    globalLock152.current=true;job={...job,deep153:deep,count154:count,stage154:'write',pause:null};setGlobalJob152({...job,busy:true,error:'',progress:'Creazione sintesi…'});
     try{
       const state=await writeGlobalV152(job.id,job.state,count,{repeat:job.repeat,onProgress:progress=>setGlobalJob152(old=>({...old,progress}))});
+      await clearGlobalPending154();
       setGlobalReady152({id:job.id,state});setGlobalReading152({id:job.id,state});setGlobalJob152(null);
       if(deep)await createStudyBook(job.source,job.title,{existingLibraryId:job.id,sourceFileForPdf:job.original,sourceFileForEpub:job.original});
       else{setLibraryInitialView('global');navigateTo('library');}
-    }catch(e){setGlobalJob152({...job,busy:false,error:e.message,state:await readGlobalDraftV152(job.id)||job.state});}
+    }catch(e){await globalFailure154(job,e,count,deep);}
     finally{globalLock152.current=false;}
   }
+  async function cancelGlobal154(){
+    if(globalLock152.current)return;
+    globalLock152.current=true;
+    try{await clearGlobalPending154();setGlobalJob152(null);}
+    finally{globalLock152.current=false;}
+  }
+  // Persist only the intent and deadline, never duplicate the original book.
+  // Restore when the application is opened again; Android may suspend JS in background.
+  useEffect(()=>{
+    if(globalRestoreRef154.current===activeProfileId||globalJob152||generating||importing||resumeBusy||libraryBusy||globalLock152.current||resumeExecutionRef.current||queueDispatch146.current)return;
+    globalRestoreRef154.current=activeProfileId;
+    let live=true;globalLock152.current=true;
+    (async()=>{
+      const pending=await loadResumeState(pendingGlobalKey154);
+      if(!live||!pending||pending.profileId!==activeProfileId)return;
+      const record=await getLibraryBook(pending.id);
+      if(!live)return;
+      if(!record?.sourceData||record.profileId!==activeProfileId){await clearGlobalPending154();return;}
+      const state=await readGlobalDraftV152(pending.id);
+      if(!live)return;
+      globalPendingRef154.current=pending;
+      const pause=await readGeminiPause()||pending.pause;
+      if(!live)return;
+      setGlobalJob152({id:pending.id,source:record.sourceData,title:record.fileName,original:record.originalFile,repeat:pending.repeat,busy:false,state,pause,error:globalPauseErrorV154(pause).message,stage154:pending.count===null?'analysis':'write',count154:pending.count,deep153:pending.deep});
+    })().catch(()=>{}).finally(()=>{globalLock152.current=false;});
+    return()=>{live=false;};
+  },[activeProfileId,generating,importing,resumeBusy,libraryBusy,globalJob152?.id]);
+  useEffect(()=>{
+    const job=globalJob152;
+    if(!job||job.busy||!job.pause?.automatic||!job.pause.retryAt)return;
+    const wake=scheduleGlobalWakeV154(job.pause,{
+      visible:()=>typeof document==='undefined'||document.visibilityState!=='hidden',
+      busy:()=>globalLock152.current||generating||importing||libraryBusy||resumeBusy||resumeExecutionRef.current||queueDispatch146.current||openBookLock145.current,
+      resume:()=>confirmSequence152(null,job.deep153??!job.repeat)
+    });
+    wake.start();
+    document.addEventListener('visibilitychange',wake.wake);
+    document.addEventListener('resume',wake.wake);
+    window.addEventListener('focus',wake.wake);
+    window.addEventListener('online',wake.wake);
+    window.addEventListener('pageshow',wake.wake);
+    return()=>{wake.stop();document.removeEventListener('visibilitychange',wake.wake);document.removeEventListener('resume',wake.wake);window.removeEventListener('focus',wake.wake);window.removeEventListener('online',wake.wake);window.removeEventListener('pageshow',wake.wake);};
+  },[globalJob152?.id,globalJob152?.busy,globalJob152?.pause?.retryAt,globalJob152?.error,generating,importing,libraryBusy,resumeBusy]);
 
   async function chooseSavedVersion152(id,mode){
     if(globalLock152.current||processingBusy146||libraryBusy||queueDispatch146.current){setError('Termina o riprendi il lavoro attivo prima di rigenerare.');return;}
@@ -2888,7 +2968,7 @@ export default function AppV14() {
       )}
 
       {globalReady152&&!globalReading152&&<button className="sb-job146" onClick={()=>setGlobalReading152(globalReady152)}>Sintesi generale pronta · Leggi e studia</button>}
-      {globalJob152&&<GlobalChoiceV152 job={globalJob152} onConfirm={confirmSequence152} onCancel={()=>setGlobalJob152(null)}/>}
+      {globalJob152&&<GlobalChoiceV152 job={globalJob152} onConfirm={confirmSequence152} onCancel={()=>void cancelGlobal154()}/>}
       {globalReading152&&<GlobalReaderV152 key={globalReading152.id} id={globalReading152.id} state={globalReading152.state} accessibility={accessibility} onClose={()=>setGlobalReading152(null)}/>}
       {cropFile145&&<ScannerCropV145 file={cropFile145} onCancel={()=>setCropFile145(null)} onConfirm={async file=>{if(!await addScanPage(file,{precompressed:true}))throw Error('Foto non salvata. Riprova senza perdere il ritaglio.');setCropFile145(null);}}/>}
 
