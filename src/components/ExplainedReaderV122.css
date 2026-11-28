@@ -174,3 +174,15 @@
 .sb-rewrite-buttons button:first-child{background:#167be1;color:white}
 .sb-rewrite-buttons button:last-child{grid-column:1/-1;background:#f4f8fc;color:#19517a}
 .sb-rewrite-buttons button:disabled{opacity:.6}
+
+/* LAB148: reading hierarchy, not changes to app navigation or layout. */
+.sb-explained-body,.sb-explained-sidebar,.sb-rewrite-preview,.sb-explained-extra article{color:#202124}
+.sb-explained-reader .sb-term148,
+.sb-explained-reader .sb-explained-paragraph h2,
+.sb-explained-reader .sb-explained-paragraph h3,
+.sb-explained-reader .sb-explained-sidebar-title,
+.sb-explained-reader .sb-explained-definition>strong,
+.sb-explained-reader .sb-rewrite-panel>strong,
+.sb-explained-reader .sb-explained-extra article>strong,
+.sb-explained-reader .sb-rewrite-preview summary{color:#1767ab;font-weight:800}
+.sb-explained-reader .sb-bold148{color:inherit;font-weight:800}
