@@ -6,7 +6,7 @@ export function globalPauseLabelV154(pause){
 export function globalPauseErrorV154(pause,stage){
  const stamp=globalPauseLabelV154(pause);
  const names={'daily':'Quota giornaliera Gemini esaurita','requests-minute':'Limite richieste al minuto','tokens-minute':'Limite token al minuto','overload':'Gemini temporaneamente occupato','billing':'Limite amministrativo Gemini','no-free-allocation':'Quota gratuita non disponibile',unknown:'Limite Gemini temporaneo'};
- return Object.assign(Error((names[pause?.kind]||names.unknown)+(stamp?'. Ripresa automatica prevista il '+stamp+' (ora italiana).':'. Verifica del servizio necessaria.')),{code:'GLOBAL_PROVIDER_PAUSE',stage,pause,status:pause?.httpStatus});
+ return Object.assign(Error((names[pause?.kind]||names.unknown)+(stamp?'. Ripresa automatica prevista il '+stamp+' (ora italiana; '+(pause.estimated?'attesa stimata dall’app':'indicazione Gemini')+').':'. Verifica del servizio necessaria.')),{code:'GLOBAL_PROVIDER_PAUSE',stage,pause,status:pause?.httpStatus});
 }
 export function globalWakeDelayV154(pause,{now=Date.now(),visible=true,busy=false}={}){
  const until=Date.parse(pause?.retryAt||'');

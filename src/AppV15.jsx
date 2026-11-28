@@ -6,6 +6,7 @@ import {preparePdfStudySourceV143,buildPdfStudyShellV143,samePdfPageMapV143} fro
 import { buildStudyBook, refineParagraphWithAi, summaryLevels } from './lib/studyEngineV10.js';
 import { markResumeStatePublished,loadResumeState,saveResumeState,deleteResumeState } from './lib/resumeStore.js';
 import {scheduleGlobalWakeV154,globalPauseErrorV154} from './lib/globalAutoResumeV154.js';
+import {normalizeGlobalPauseV155} from './lib/globalQuotaV155.js';
 import { exportDocx, exportEpub, exportHtml, exportJson, exportMarkdown, exportOdt, exportPdf, exportRtf, exportTxt, printStudyBook } from './lib/exporters.js';
 import {
   createLibraryId,
@@ -1828,7 +1829,7 @@ export default function AppV14() {
       const state=await readGlobalDraftV152(pending.id);
       if(!live)return;
       globalPendingRef154.current=pending;
-      const pause=await readGeminiPause()||pending.pause;
+      const pause=await readGeminiPause({globalSynthesis:true})||normalizeGlobalPauseV155(pending.pause);
       if(!live)return;
       setGlobalJob152({id:pending.id,source:record.sourceData,title:record.fileName,original:record.originalFile,repeat:pending.repeat,busy:false,state,pause,error:globalPauseErrorV154(pause).message,stage154:pending.count===null?'analysis':'write',count154:pending.count,deep153:pending.deep});
     })().catch(()=>{}).finally(()=>{globalLock152.current=false;});

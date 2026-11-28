@@ -2,6 +2,7 @@ import {Capacitor} from '@capacitor/core';
 import {loadResumeState,saveResumeState,deleteResumeState} from './resumeStore.js';
 import {readGeminiPause,registerGeminiPause} from './geminiQuotaControllerV36.js';
 import {globalPauseErrorV154} from './globalAutoResumeV154.js';
+import {nextGlobalMapV155} from './globalQuotaV155.js';
 import {GLOBAL_CONTRACT,sourceBlocksV152,groupNotesV152,validatePlanV152,validateOutputV152} from './globalSynthesisPolicyV152.js';
 const key=id=>'studybook-global-v152:'+id;
 const publishedKey=id=>key(id)+':ready';
@@ -11,7 +12,7 @@ export const readGlobalV152=id=>loadResumeState(publishedKey(id));
 export async function deleteGlobalV152(id){await deleteResumeState(key(id));await deleteResumeState(publishedKey(id));}
 async function persist(id,state){if(!await saveResumeState(key(id),state))throw Error('Impossibile salvare la sintesi sul dispositivo.');}
 async function invoke(mode,payload,signal){
- const pause=await readGeminiPause();
+ const pause=await readGeminiPause({globalSynthesis:true});
  if(pause)throw globalPauseErrorV154(pause,mode);
  const base=Capacitor.isNativePlatform()?'https://studybook-ai-synthesis152.brunoverlezza.workers.dev':'';
  const c=new AbortController(),abort=()=>c.abort();signal?.addEventListener('abort',abort,{once:true});
@@ -20,7 +21,7 @@ async function invoke(mode,payload,signal){
  try{
   const r=await fetch(base+'/api/global/v152',{method:'POST',signal:c.signal,headers:{'Content-Type':'application/json'},body:JSON.stringify({mode,payload})});
   const data=await r.json().catch(()=>null);
-  if(!r.ok){if(data?.quota){const saved=await registerGeminiPause(data.quota);throw globalPauseErrorV154(saved,mode);}throw Object.assign(Error(data?.error||'Servizio sintesi non disponibile (HTTP '+r.status+').'),{code:data?.code||'GLOBAL_HTTP',status:r.status,stage:mode});}
+  if(!r.ok){if(data?.quota){const saved=await registerGeminiPause(data.quota,{globalSynthesis:true});throw globalPauseErrorV154(saved,mode);}throw Object.assign(Error(data?.error||'Servizio sintesi non disponibile (HTTP '+r.status+').'),{code:data?.code||'GLOBAL_HTTP',status:r.status,stage:mode});}
   if(data?.contract!==GLOBAL_CONTRACT||data.engine!=='gemini-live')throw Error('Servizio sintesi non aggiornato.');
   return data.result;
  }catch(e){if(c.signal.aborted&&!signal?.aborted)throw Object.assign(Error('Tempo di risposta Gemini superato.'),{code:'GLOBAL_TIMEOUT',stage:mode});throw e;}finally{clearTimeout(timer);signal?.removeEventListener('abort',abort);}
@@ -32,12 +33,28 @@ export async function prepareGlobalV152(id,source,title,{onProgress=()=>{},signa
  let s=await readDraft(id);
  if(s?.identity!==identity)s={identity,title,notes:[],fusion:{},pages:[],missing:input.missing,sourcePages:input.pages,sourceChars:input.chars};
  if(s.plan){onProgress('Proposte recuperate');return s;}
- for(let i=s.notes.length;i<input.blocks.length;i++){
+ let cursor=s.mappedBlocks155??s.notes.length;
+ let cap=Math.max(36000,Math.min(72000,Number(s.mapCap155)||72000));
+ while(cursor<input.blocks.length){
   if(signal?.aborted)throw Error('Analisi interrotta.');
-  onProgress('Analisi globale · blocco '+(i+1)+'/'+input.blocks.length);
-  const out=await request('map',{title,block:input.blocks[i]},signal);
-  if(!out?.notes?.trim()||out.notes.length>5000)throw Error('Dossier mancante o non valido.');
-  s={...s,notes:[...s.notes,out.notes]};await persist(id,s);
+  const batch=nextGlobalMapV155(input.blocks,cursor,cap);
+  onProgress('Analisi globale · '+cursor+'/'+input.blocks.length+' blocchi acquisiti');
+  let out;
+  try{
+   out=await boundedGlobal153(async()=>{
+    const v=await request('map',{title,block:batch.block},signal);
+    if(!v?.notes?.trim()||v.notes.length>5000)throw Object.assign(Error('Dossier mancante o non valido.'),{code:'GLOBAL_INVALID_LOCAL'});
+    return v;
+   },signal);
+  }catch(e){
+   if(batch.next>cursor+1&&(e?.pause?.kind==='tokens-minute'||e?.pause?.kind==='unknown'||recoverableGlobal153(e,signal))){
+    cap=36000;s={...s,mappedBlocks155:cursor,mapCap155:cap};await persist(id,s);
+    if(!e?.pause)continue;
+   }
+   throw e;
+  }
+  cursor=batch.next;
+  s={...s,notes:[...s.notes,out.notes],mappedBlocks155:cursor,mapCap155:cap};await persist(id,s);
  }
  let notes=s.notes,level=0;
  while(groupNotesV152(notes).length>1){

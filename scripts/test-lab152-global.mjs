@@ -22,7 +22,7 @@ assert.equal(validatePlanV152(plan).recommended,4);
 let calls=[];
 const request=async(mode,payload)=>{calls.push(mode);if(mode==='plan')return plan;if(mode==='write')return {pages:Array.from({length:payload.count},()=>({title:'Capitolo',text:'Sintesi di prova'}))};return {notes:'Dossier di prova'};};
 const s=await prepareGlobalV152('lab152test',source,'Prova',{request});
-assert.equal(calls.filter(x=>x==='map').length,packed.blocks.length);
+assert.ok(calls.filter(x=>x==='map').length<=packed.blocks.length);assert.equal(s.mappedBlocks155,packed.blocks.length);
 const count=calls.length;await prepareGlobalV152('lab152test',source,'Prova',{request});assert.equal(calls.length,count);
 const out=await writeGlobalV152('lab152test',s,4,{request});
 assert.equal(out.pages.length,4);assert.equal((await readGlobalV152('lab152test')).complete,true);

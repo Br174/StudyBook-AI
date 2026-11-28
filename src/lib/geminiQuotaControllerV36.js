@@ -1,5 +1,6 @@
 // LAB36: shared free-tier Gemini cooldown persisted in the EXISTING resumeStore.
 import {loadResumeState,saveResumeState,deleteResumeState} from './resumeStore.js';
+import {isShortGlobalPauseV155,shortGlobalSecondsV155,normalizeGlobalPauseV155} from './globalQuotaV155.js';
 // The old 3.6 Flash cooldown must not lock the new free model family.
 const KEY='lab36-gemini-free-tier-quota-free-family-v2';
 const MAX_WAIT_MS=48*3600000;
@@ -13,7 +14,7 @@ export function estimatedOverloadSecondsV113(attempts){
  return Math.min(120,Math.ceil(35*Math.pow(1.43,
    Math.max(0,Math.min(20,Number(attempts)||1)-1))));
 }
-export function makeGeminiPause(quota={},previous=null,now=Date.now()){
+export function makeGeminiPause(quota={},previous=null,now=Date.now(),{globalSynthesis=false}={}){
   const kind=validKinds.has(quota.kind)?quota.kind:'unknown';
   const automatic=quota.automatic!==false&&!['billing','no-free-allocation'].includes(kind);
   const last=previous?.kind===kind?Math.max(0,Number(previous.attempts)||0):0;
@@ -26,7 +27,8 @@ export function makeGeminiPause(quota={},previous=null,now=Date.now()){
   let estimated=Boolean(quota.estimated);
   if(!Number.isFinite(seconds)||seconds<1)estimated=true;
   if(estimated){
-    if(kind==='overload'&&import.meta.env?.VITE_STUDYBOOK_TRIAL_113==='1'){
+    if(globalSynthesis&&isShortGlobalPauseV155({kind,automatic,estimated}))seconds=shortGlobalSecondsV155(attempts);
+    else if(kind==='overload'&&import.meta.env?.VITE_STUDYBOOK_TRIAL_113==='1'){
       // LAB113: a provider 503 is NOT a daily quota reset. Cap only
       // *locally guessed* cooldowns. A real Retry-After remains authoritative.
       // Conservative bounded sequence 35, 50, 72, 103, 120 seconds.
@@ -54,8 +56,9 @@ export function makeGeminiPause(quota={},previous=null,now=Date.now()){
     // No book contents and no provider keys are stored here.
   };
 }
-export async function readGeminiPause({now=Date.now()}={}){
-  const saved=await loadResumeState(KEY);
+export async function readGeminiPause({now=Date.now(),globalSynthesis=false}={}){
+  let saved=await loadResumeState(KEY);
+  if(globalSynthesis)saved=normalizeGlobalPauseV155(saved);
   if(!saved||saved.version!==1)return null;
   if(!saved.automatic)return saved;
   let until=Date.parse(saved.retryAt||'');
@@ -69,9 +72,9 @@ export async function readGeminiPause({now=Date.now()}={}){
   if(!Number.isFinite(until)||until<=now)return null;
   return {...saved,retryAt:new Date(until).toISOString()};
 }
-export async function registerGeminiPause(quota,{now=Date.now()}={}){
+export async function registerGeminiPause(quota,{now=Date.now(),globalSynthesis=false}={}){
   const previous=await loadResumeState(KEY);
-  const pause=makeGeminiPause(quota,previous,now);
+  const pause=makeGeminiPause(quota,previous,now,{globalSynthesis});
   const saved=await saveResumeState(KEY,pause);
   // A storage error must never lead to a storm of retries in the same run.
   return {...pause,persistent:saved};
