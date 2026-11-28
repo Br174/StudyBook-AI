@@ -246,13 +246,14 @@ export async function generateExplainedBookV126(book,{
   failedPages:[],preflightProviderCalls:0
  };
  let lastError=null;
+ // Immutable source and page objects: count source once and reuse output counts.
+ const unitSourceCached=totalSourceUnits(source),unitOutputCache=new WeakMap();
+ const unitsOf=entry=>{if(!entry)return 0;if(!unitOutputCache.has(entry))unitOutputCache.set(entry,studyUnitsV126((entry.segments||[]).map(s=>String(s?.text||'')).join('\n').replace(/\*\*/gu,'')));return unitOutputCache.get(entry);};
  const publish=async(status,meta={})=>{
   const comprehensionV126=contextCheckpoint(source,maps);
   const snapshot=explainedSnapshotV122(book,source,[...saved.values()],status,diagnostics);
-  const unitSource=totalSourceUnits(source);
-  const unitOutput=source.reduce((n,p)=>n+studyUnitsV126(
-    (saved.get(p.id)?.segments||[]).map(s=>String(s?.text||''))
-      .join('\n').replace(/\*\*/gu,'')),0);
+  const unitSource=unitSourceCached;
+  const unitOutput=source.reduce((n,p)=>n+unitsOf(saved.get(p.id)),0);
   const accepted=source.filter(p=>saved.get(p.id)?.review?.ready===true).length;
   // A factual precision KPI based only on accepted long pages. No semantic
   // auditing, Gemini calls or regeneration, even for large textbooks.

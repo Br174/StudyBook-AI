@@ -1759,7 +1759,7 @@ export default function AppV14() {
   }
   async function confirmSequence152(count,deep=true){
     const job=globalJob152;if(!job||globalLock152.current)return;
-    if(count===null){await prepareSequence152(job.source,job.title,job.id,job.original,job.repeat);return;}
+    if(count===null){const draft=await readGlobalDraftV152(job.id);if(draft?.plan&&draft.selected&&!draft.complete){setGlobalJob152({...job,state:draft,busy:false,error:''});return;}await prepareSequence152(job.source,job.title,job.id,job.original,job.repeat);return;}
     if(count===0){setGlobalJob152(null);await createStudyBook(job.source,job.title,{existingLibraryId:job.id,sourceFileForPdf:job.original,sourceFileForEpub:job.original});return;}
     globalLock152.current=true;setGlobalJob152({...job,busy:true,error:'',progress:'Creazione sintesi…'});
     try{

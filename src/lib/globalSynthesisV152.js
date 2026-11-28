@@ -35,7 +35,7 @@ export async function prepareGlobalV152(id,source,title,{onProgress=()=>{},signa
   if(signal?.aborted)throw Error('Analisi interrotta.');
   onProgress('Analisi globale · blocco '+(i+1)+'/'+input.blocks.length);
   const out=await request('map',{title,block:input.blocks[i]},signal);
-  if(!out?.notes?.trim())throw Error('Dossier mancante.');
+  if(!out?.notes?.trim()||out.notes.length>5000)throw Error('Dossier mancante o non valido.');
   s={...s,notes:[...s.notes,out.notes]};await persist(id,s);
  }
  let notes=s.notes,level=0;
@@ -44,7 +44,7 @@ export async function prepareGlobalV152(id,source,title,{onProgress=()=>{},signa
   for(let i=0;i<groups.length;i++){
    const k=level+':'+i;
    let value=s.fusion[k];
-   if(!value){onProgress('Fusione globale · '+(i+1)+'/'+groups.length);const out=await request('fuse',{title,notes:groups[i]},signal);value=out.notes;if(!value?.trim())throw Error('Fusione incompleta.');s={...s,fusion:{...s.fusion,[k]:value}};await persist(id,s);}
+   if(!value){onProgress('Fusione globale · '+(i+1)+'/'+groups.length);const out=await request('fuse',{title,notes:groups[i]},signal);value=out.notes;if(!value?.trim()||value.length>10000)throw Error('Fusione incompleta.');s={...s,fusion:{...s.fusion,[k]:value}};await persist(id,s);}
    next.push(value);
   }
   if(next.length>=notes.length)throw Error('Fusione non progressiva.');
@@ -59,7 +59,7 @@ export async function writeGlobalV152(id,state,count,{onProgress=()=>{},signal,r
  let s=state.selected===count&&!(repeat&&state.complete)?{...state}:{...state,selected:count,pages:[],outline:null,complete:false};
  await persist(id,s);
  if(s.complete){if(!await saveResumeState(publishedKey(id),s))throw Error('Salvataggio sintesi non riuscito.');return s;}
- if(!s.outline){onProgress('Organizzazione del testo unico');const out=await request('outline',{title:s.title,notes:s.globalNotes,total:count},signal);s={...s,outline:out.notes};await persist(id,s);}
+ if(!s.outline){onProgress('Organizzazione del testo unico');const out=await request('outline',{title:s.title,notes:s.globalNotes,total:count},signal);if(!out?.notes?.trim())throw Error('Piano della sintesi non disponibile.');s={...s,outline:out.notes};await persist(id,s);}
  while(s.pages.length<count){
   if(signal?.aborted)throw Error('Sintesi interrotta.');
   const start=s.pages.length+1,n=Math.min(8,count-s.pages.length);

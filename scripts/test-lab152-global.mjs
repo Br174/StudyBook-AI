@@ -31,4 +31,5 @@ const published=await readGlobalV152('lab152test');
 await assert.rejects(()=>writeGlobalV152('lab152test',out,4,{repeat:true,request:async()=>{throw Error('Interruzione');}}));
 assert.deepEqual(await readGlobalV152('lab152test'),published,'La sintesi pubblicata resta leggibile durante la rigenerazione');
 const again=await writeGlobalV152('lab152test',out,4,{repeat:true,request});assert.equal(again.pages.length,4);
+assert.equal(sourceBlocksV152({canonicalBookMap:{pages:Array.from({length:10001},(_,i)=>({physicalPage:i+1,text:'Pagina '+(i+1),sourceStatus:'verified'}))}}).pages,10001);
 console.log('LAB152 PASS: 2101 PDF pages, >2000 EPUB pages, exact batch coverage, 4 proposals, persistent isolated summary and voice.');
