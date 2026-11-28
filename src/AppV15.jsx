@@ -76,6 +76,9 @@ import { isGenericTitle, sanitizeTitle, suggestDocumentTitle } from './lib/smart
 import './v11.css';
 import './scanner-storage.css';
 import './lab145.css';
+import './lab146.css';
+import IndependentBookV146 from './components/IndependentBookV146.jsx';
+import {readingRouteV146,enqueueBookV146,nextQueuedBookV146,removeQueuedBookV146} from './lib/multitaskV146.js';
 import ScannerCropV145 from './components/ScannerCropV145.jsx';
 import {visibleSensorRectV145} from './lib/scannerGeometryV145.js';
 import {bookCoverV145} from './lib/sharedCoverV145.js';
@@ -212,6 +215,11 @@ export default function AppV14() {
   const normalCamera145=useRef(null);
   const openBookLock145=useRef(false);
   const [openingBook145,setOpeningBook145]=useState('');
+  const [independent146,setIndependent146]=useState(null);
+  const [queue146,setQueue146]=useState(()=>{try{const q=JSON.parse(localStorage.getItem('studybook:queue146')||'[]');return Array.isArray(q)?q.filter(x=>x?.id&&x?.profileId):[]}catch{return []}});
+  const queueDispatch146=useRef(false);
+  const [queueNotice146,setQueueNotice146]=useState('');
+  const [queuedPause146,setQueuedPause146]=useState(false);
   const [cameraReady, setCameraReady] = useState(false);
   const [cameraCapturing, setCameraCapturing] = useState(false);
   const [cameraFlash, setCameraFlash] = useState(false);
@@ -276,6 +284,9 @@ export default function AppV14() {
   );
   const progressPercent = progress.total ? Math.round((progress.done / progress.total) * 100) : 0;
   const currentIncomplete=Boolean(studyBook?.editionsV36&&studyBook.editionsV36.complete!==true&&documentData);
+  const processingBusy146=generating||importing||resumeBusy||Boolean(currentIncomplete);
+  const scanLocked146=generating&&documentData?.sourceFormat==='scan';
+  const queueCount146=queue146.filter(x=>x.profileId===activeProfileId).length;
   const homeAction=studyHomeAction({
     generating,
     hasSource:Boolean(documentData),
@@ -291,7 +302,7 @@ export default function AppV14() {
     const activeEdition=studyBook?.editionsV36?.complete===false?studyBook.editionsV36:null;
     if(studyBook?.editionsV36?.complete===true&&libraryId===resumeCandidate?.id)return;
     const editions=activeEdition||resumeCandidate?.edition;
-    if(generating||resumeExecutionRef.current||resumeBusy||!editions||editions.complete)return;
+    if(generating||resumeExecutionRef.current||resumeBusy||queueDispatch146.current||(!activeEdition&&queueCount146>0&&!queuedPause146)||!editions||editions.complete)return;
     const currentKey=activeEdition?libraryId:resumeCandidate?.id;
     // LAB73: saving full-page drafts is actual progress even before final certification.
     const verified=(Number(editions.verifiedChunkVariants)||0)+
@@ -367,12 +378,51 @@ export default function AppV14() {
       }
     };
   },[generating,resumeBusy,libraryId,documentData,studyBook?.editionsV36?.updatedAt,
-    studyBook?.editionsV36?.status,studyBook?.editionsV36?.verifiedChunkVariants,
+    queueCount146,queuedPause146,studyBook?.editionsV36?.status,studyBook?.editionsV36?.verifiedChunkVariants,
     studyBook?.editionsV36?.comprehensionV126?.verifiedPages,
     studyBook?.editionsV36?.quota?.retryAt,resumeCandidate?.id,
     resumeCandidate?.edition?.updatedAt,resumeCandidate?.edition?.status,
     resumeCandidate?.edition?.verifiedChunkVariants]);
 
+  useEffect(()=>{try{localStorage.setItem('studybook:queue146',JSON.stringify(queue146))}catch{setQueueNotice146('Coda disponibile solo in questa sessione: memoria locale non disponibile.')}},[queue146]);
+  function queueBook146(record){
+    if(!record?.id||!record.sourceData?.chapters?.length){setQueueNotice146('Il documento deve essere acquisito prima della messa in coda.');return;}
+    if(record.id===libraryId&&processingBusy146){setQueueNotice146('Questo libro è già in elaborazione.');return;}
+    if(record.studyBook?.editionsV36?.complete===true){setQueueNotice146('Libro già elaborato: nessuna nuova richiesta necessaria.');return;}
+    if(!record.studyBook?.editionsV36&&!['pdf','epub'].includes(record.sourceData.sourceFormat)){setQueueNotice146('Per questo formato avvia la creazione quando il lavoro corrente è concluso.');return;}
+    setQueuedPause146(false);
+    setQueue146(q=>enqueueBookV146(q,{id:record.id,profileId:record.profileId||activeProfileId}));
+    setQueueNotice146('Libro aggiunto alla coda. Il lavoro attuale continua.');
+  }
+  useEffect(()=>{
+    const candidate=nextQueuedBookV146(queue146,{busy:generating||importing||libraryBusy||resumeBusy||resumeExecutionRef.current||queueDispatch146.current||openBookLock145.current||queuedPause146,
+      activeIncomplete:currentIncomplete,profileId:activeProfileId});
+    if(!candidate)return;
+    // Single existing Gemini runner; no second concurrent generator.
+    const timer=setTimeout(async()=>{
+      if(queueDispatch146.current||resumeExecutionRef.current||openBookLock145.current)return;
+      queueDispatch146.current=true;
+      try{
+        const record=await getLibraryBook(candidate.id);
+        if(!record||record.profileId!==candidate.profileId||!record.sourceData?.chapters?.length){
+          setQueue146(q=>removeQueuedBookV146(q,candidate));return;
+        }
+        if(record.studyBook?.editionsV36?.complete!==true){
+          setLibraryId(record.id);setFileName(record.fileName);setSourceFile(record.originalFile||null);
+          setDocumentData(record.sourceData);setStudyBook(record.studyBook||null);
+          setOriginalRecord(null);setOriginalReading(false);setSelectedChapter(0);
+          if(record.studyBook?.editionsV36)await resumeGeminiEditions(record);
+          else await createStudyBook(record.sourceData,record.fileName,{existingLibraryId:record.id,sourceFileForPdf:record.originalFile,sourceFileForEpub:record.originalFile});
+          const stored=await getLibraryBook(record.id);
+          if(!stored?.studyBook?.editionsV36){setQueuedPause146(true);setQueueNotice146('Elaborazione in coda non avviata: originale conservato.');return;}
+        }
+        setQueue146(q=>removeQueuedBookV146(q,candidate));
+        setQueueNotice146('');
+      }catch(e){setQueuedPause146(true);setQueueNotice146(e.message||'Coda sospesa: libro conservato.');}
+      finally{queueDispatch146.current=false;}
+    },250);
+    return()=>clearTimeout(timer);
+  },[queue146,queuedPause146,generating,importing,libraryBusy,resumeBusy,currentIncomplete,activeProfileId]);
   function navigateTo(nextScreen, { replace = false } = {}) {
     if (!nextScreen || nextScreen === activeScreen) return;
     if (!replace) screenHistoryRef.current.push(activeScreen);
@@ -380,6 +430,7 @@ export default function AppV14() {
   }
 
   function goBack() {
+    if(independent146){setIndependent146(null);return;}
     if (studyModeOpen) {
       setStudyModeOpen(false);
       return;
@@ -393,6 +444,7 @@ export default function AppV14() {
   }
 
   function goHome() {
+    setIndependent146(null);
     screenHistoryRef.current = [];
     setActiveScreen('home');
   }
@@ -830,6 +882,7 @@ export default function AppV14() {
   async function renameLibraryBook(id, title) {
     const clean = sanitizeTitle(title);
     if (!id || !clean || libraryBusy) return false;
+    if(processingBusy146&&id===libraryId){setError('Rinomina il libro in elaborazione dopo il completamento.');return false;}
     setLibraryBusy(true);
     try {
       const record = await updateLibraryMetadata(id,{fileName:clean});
@@ -928,8 +981,9 @@ export default function AppV14() {
 
   async function openLibraryItem(id, { original = false, openReader = false } = {}) {
     if(openBookLock145.current)return;
-    if(generating&&id===libraryId&&!original){navigateTo('studio');return;}
-    if(libraryBusy||generating||importing){setError('Operazione in corso. Completa o interrompi il lavoro attuale prima di aprire un altro libro.');return;}
+    const route=readingRouteV146({busy:processingBusy146||queueDispatch146.current,activeId:libraryId,id,original,hasBook:Boolean(studyBook)});
+    if(route==='processing'){setIndependent146(null);navigateTo('studio');return;}
+    if(libraryBusy&&route!=='independent'){setError('Archivio in aggiornamento: riprova tra poco.');return;}
     openBookLock145.current=true;
     setOpeningBook145(libraryItems.find(b=>b.id===id)?.fileName||'Libro');
     setLibraryBusy(true);
@@ -938,6 +992,13 @@ export default function AppV14() {
       await new Promise(resolve=>requestAnimationFrame(()=>setTimeout(resolve,0)));
       const record = await getLibraryBook(id);
       if (!record) throw new Error('Libro non disponibile.');
+      if(route==='independent'){
+        if(original&&!record.originalFile)throw Error('File originale non disponibile.');
+        if(!original&&!record.studyBook)throw Error('Libro elaborato non disponibile.');
+        setIndependent146({record,original,openReader});
+        return;
+      }
+      setIndependent146(null);
       if (original) {
         // LAB15: la copia originale apre direttamente la scheda Libro aperto.
         // Non si avvia alcuna elaborazione e non si crea un altro record.
@@ -994,6 +1055,7 @@ export default function AppV14() {
   }
 
   async function removeLibraryItem(id, view = 'all') {
+    if(processingBusy146&&id===libraryId){setError('Il libro in elaborazione non può essere eliminato.');return false;}
     if (libraryBusy) return false;
     setLibraryBusy(true);
     try {
@@ -1063,7 +1125,8 @@ export default function AppV14() {
   }
 
   async function reprocessLibraryItem(id) {
-    if (libraryBusy || generating || importing || scanProcessing) return false;
+    if(processingBusy146){const record=await getLibraryBook(id);if(record)queueBook146(record);return Boolean(record);}
+    if (libraryBusy || scanProcessing) return false;
     // LAB142: Library "Rielabora" must NEVER dispatch an EPUB to the old
     // six-edition reprocessStoredBook() owner. Reuse the identical single-50
     // path as Studio and Home, with the original file and saved checkpoint.
@@ -1808,7 +1871,7 @@ export default function AppV14() {
         });
         latest={...current,editionsV36:snapshot,engine:snapshot.complete?'ai':'misto'};
         setStudyBook(latest);
-        await persistBook(latest,targetSource,targetName,targetId);
+        await persistBook(latest,targetSource,targetName,targetId,record?.originalFile||sourceFile);
         setStatus(snapshot.complete?
           snapshot.completeWithReservations?
             'Libro spiegato esportabile con '+snapshot.reservedPagesV127.length+
@@ -1818,7 +1881,7 @@ export default function AppV14() {
               'Libro spiegato completo · PDF pronto':
           explainedProgressMessageV122(snapshot));
       }catch(error){setError(error?.message||'Ripresa Libro spiegato non riuscita.');
-        await persistBook(latest,targetSource,targetName,targetId);
+        await persistBook(latest,targetSource,targetName,targetId,record?.originalFile||sourceFile);
       }finally{
         resumeExecutionRef.current=false;setGenerating(false);setWorkPhase('idle');
         setGeminiStalled(false);setResumeBusy(false);
@@ -1855,7 +1918,7 @@ export default function AppV14() {
         const paused={...current.editionsV36,quota:pause,status:pause.automatic?'quota-paused':'quota-review'};
         draft={...current,editionsV36:paused};
         setStudyBook(draft);
-        await persistBook(draft,targetSource,targetName,targetId);
+        await persistBook(draft,targetSource,targetName,targetId,record?.originalFile||sourceFile);
         setStatus(quotaDisplayV36(pause)+
           ' · Nessuna richiesta inviata. Ripresa automatica quando il telefono torna in primo piano e termina la pausa. Checkpoint conservati.');
         return;
@@ -1891,13 +1954,13 @@ export default function AppV14() {
       draft={...current,editionsV36:snapshot,
         engine:snapshot.complete?'ai':(snapshot.verifiedChunks>0?'misto':current.engine)};
       setStudyBook(draft);
-      await persistBook(draft,targetSource,targetName,targetId);
+      await persistBook(draft,targetSource,targetName,targetId,record?.originalFile||sourceFile);
       const outcome=progressDiagnostic(snapshot);
       setStatus(snapshot.complete?'Sei edizioni disponibili · controllo qualità terminato · avvisi consultabili':
         outcome.description+' · originale conservato');
     }catch(error){
       setStudyBook(draft);
-      await persistBook(draft,targetSource,targetName,targetId);
+      await persistBook(draft,targetSource,targetName,targetId,record?.originalFile||sourceFile);
       setError(error?.message||'Impossibile riprendere Gemini');
     }finally{
       resumeExecutionRef.current=false;
@@ -2091,7 +2154,7 @@ export default function AppV14() {
   }
 
   async function openScanner() {
-    if (importing || generating || scannerOptimizing) return;
+    if (importing || scanLocked146 || scannerOptimizing) return;
     setError('');
     if (!navigator.mediaDevices?.getUserMedia) {
       cameraFileInputRef.current?.click();
@@ -2272,7 +2335,7 @@ export default function AppV14() {
   }
 
   function moveScanPage(index, direction) {
-    if (generating) return;
+    if (scanLocked146) return;
     setScanPagesNow((pages) => {
       const target = index + direction;
       if (target < 0 || target >= pages.length) return pages;
@@ -2283,7 +2346,7 @@ export default function AppV14() {
   }
 
   function removeScanPage(id) {
-    if (generating) return;
+    if (scanLocked146) return;
     scanOcrCancelledRef.current.add(id);
     scanOcrQueueRef.current = scanOcrQueueRef.current.filter(job => job.id !== id);
     const page = scanPagesRef.current.find((item) => item.id === id);
@@ -2329,7 +2392,7 @@ export default function AppV14() {
   }
 
   function clearScanSession() {
-    if (scanProcessing || generating) return;
+    if (scanProcessing || scanLocked146) return;
     scanPersistTimersRef.current.forEach((timer) => clearTimeout(timer));
     scanPersistTimersRef.current.clear();
     scanOcrQueueRef.current = [];
@@ -2366,7 +2429,7 @@ export default function AppV14() {
   }
 
   async function restoreScannerArchiveSelection(ids) {
-    if (!ids.length || archiveBusy || generating || importing || scannerOptimizing) return false;
+    if (!ids.length || archiveBusy || scanLocked146 || importing || scannerOptimizing) return false;
     setArchiveBusy(true);
     setError('');
     const prepared = [];
@@ -2405,7 +2468,7 @@ export default function AppV14() {
         writtenIds.push(page.id);
       }
       setScanPagesNow(pages => [...pages, ...prepared]);
-      setDocumentData(null);
+      if(!processingBusy146)setDocumentData(null);
       setScannerResultReady(false);
       for (const page of prepared) if (!page.text.trim()) {
         recognizeScanPage(page.id, page.file, scanPagesRef.current.findIndex(p => p.id === page.id) + 1);
@@ -2647,8 +2710,8 @@ export default function AppV14() {
               {page.status === 'ready' && <details className="scan-text-preview"><summary>Controlla testo OCR</summary><textarea value={page.text} onChange={(event) => patchScanPage(page.id, { text: event.target.value }, { persistDelay: 600 })} /></details>}
               {page.status === 'error' && <div className="scan-page-error">{page.error}</div>}
               <div className="scan-page-actions">
-                <button type="button" onClick={() => moveScanPage(index, -1)} disabled={index === 0 || generating}>↑</button>
-                <button type="button" onClick={() => moveScanPage(index, 1)} disabled={index === scanPages.length - 1 || generating}>↓</button>
+                <button type="button" onClick={() => moveScanPage(index, -1)} disabled={index === 0 || scanLocked146}>↑</button>
+                <button type="button" onClick={() => moveScanPage(index, 1)} disabled={index === scanPages.length - 1 || scanLocked146}>↓</button>
                 {page.status === 'error' && <button type="button" onClick={() => recognizeScanPage(page.id, page.file, index + 1)} disabled={scanProcessing}>Riprova OCR</button>}
                 <button type="button" className="danger-link" onClick={() => removeScanPage(page.id)} disabled={scanProcessing}>Elimina</button>
               </div>
@@ -2657,8 +2720,8 @@ export default function AppV14() {
         ))}
       </div>
       <div className="scan-basket-actions">
-        <button type="button" className="secondary-button" onClick={clearScanSession} disabled={scanProcessing || generating}>Svuota</button>
-        <button type="button" className="scanner-button" onClick={openScanner} disabled={generating || scannerOptimizing}>📷 Aggiungi pagina</button>
+        <button type="button" className="secondary-button" onClick={clearScanSession} disabled={scanProcessing || scanLocked146}>Svuota</button>
+        <button type="button" className="scanner-button" onClick={openScanner} disabled={scanLocked146 || scannerOptimizing}>📷 Aggiungi pagina</button>
         <button type="button" className="primary-button finish-scan-button" onClick={finishScanSession} disabled={scanProcessing || generating || scanHasErrors || scanReadyCount !== scanPages.length}>{generating ? `Elaborazione ${progressPercent}%` : 'Fine scansione · Crea libro'}</button>
       </div>
     </section>
@@ -2679,10 +2742,12 @@ export default function AppV14() {
 
       <input ref={documentFileInputRef} type="file" hidden accept=".pdf,.docx,.epub,.txt,.html,.htm,.rtf,.odt,.md,.markdown,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/epub+zip,application/rtf,application/vnd.oasis.opendocument.text,text/plain,text/html,text/markdown" onChange={handleFile} />
       {error && <div className="error-box sb-global-error">{error}</div>}
+      {(processingBusy146||queueCount146>0)&&<button className="sb-job146" onClick={()=>{setIndependent146(null);navigateTo('studio')}}><strong>{fileName||'Elaborazione in corso'}</strong><span>{progressPercent}% · {queueCount146?queueCount146+' in coda':'Avanzamento'}</span></button>}
+      {queueNotice146&&<div role="status" className="sb-job146">{queueNotice146}<button onClick={()=>setQueueNotice146('')}>×</button></div>}
 
       {activeScreen === 'home' && (
         <HomeDashboardV16
-          status={status} importing={importing} generating={generating} libraryItems={libraryItems} archivedScans={archivedScans}
+          status={status} importing={importing} generating={generating} scannerLocked={scanLocked146} libraryItems={libraryItems} archivedScans={archivedScans}
           onImport={() => documentFileInputRef.current?.click()} onScanner={openScanner} onScannerArchive={openScannerArchive} onOpenOriginals={openOriginalHome} onOpenBook={openFromLibrary} onContinueBook={openContinueBook}
           onCategory={view => { setLibraryInitialView(view); navigateTo('library'); }}
           onViewAll={() => { setLibraryInitialView('all'); navigateTo('library'); }}
@@ -2744,7 +2809,7 @@ export default function AppV14() {
         <SettingsScreen
           settings={accessibility} onSettingsChange={updateAccessibility}
           profiles={profiles.length ? profiles : [activeProfile]} activeProfileId={activeProfileId}
-          onProfileChange={setActiveProfileId} onAddProfile={addProfile}
+          onProfileChange={id=>{if(processingBusy146){setError('Cambio profilo disponibile al termine del lavoro attivo.');return;}setActiveProfileId(id)}} onAddProfile={()=>processingBusy146?setError('Attendi il termine del lavoro per aggiungere un profilo.'):addProfile()}
         />
       )}
 
@@ -2771,7 +2836,8 @@ export default function AppV14() {
 
       {cropFile145&&<ScannerCropV145 file={cropFile145} onCancel={()=>setCropFile145(null)} onConfirm={async file=>{if(!await addScanPage(file,{precompressed:true}))throw Error('Foto non salvata. Riprova senza perdere il ritaglio.');setCropFile145(null);}}/>}
 
-      {studyModeOpen && precisionBook && (
+      {independent146&&<IndependentBookV146 key={independent146.record.id+':'+independent146.original} record={independent146.record} original={independent146.original} initialReader={independent146.openReader} cover={bookCoverV145(libraryItems.find(item=>item.id===independent146.record.id))} scannedPhoto={independent146.record.sourceData?.sourceFormat==='scan'?(archivedScans.find(p=>independent146.record.sourceData.scanArchivePhotoIds?.includes(p.id))?.blob||null):null} accessibility={accessibility} processingLabel={fileName||'Elaborazione'} processingPercent={progressPercent} queueCount={queueCount146} onQueue={queueBook146} onRename={renameLibraryBook} onReformulated={()=>void refreshReworkCatalog()} onClose={()=>setIndependent146(null)} onHome={goHome} onLibrary={()=>{setIndependent146(null);setLibraryInitialView('all');navigateTo('library')}} onProcessing={()=>{setIndependent146(null);navigateTo('studio')}}/>}
+      {!independent146&&studyModeOpen && precisionBook && (
         isExplainedBookV122(studyBook) && studyEntryMode==='reader'
           ? <ExplainedReaderV122 book={precisionBook} bookId={libraryId}
               bookTitle={fileName} chapterIndex={selectedChapter}
