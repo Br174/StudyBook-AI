@@ -95,10 +95,10 @@ try{
  assert.ok(!('studyBook' in summary));
  assert.ok(!JSON.stringify(summary).includes('PRIVATE_SOURCE'));
  const libraryJs=readFileSync('src/lib/library.js','utf8');
- assert.ok(libraryJs.includes("const DB_VERSION = 3;"));
+ assert.ok(libraryJs.includes("const DB_VERSION = 4;"),"LAB145 additive cover schema");
  assert.ok(libraryJs.includes('const CHECKPOINTS_STORE'));
  assert.ok(libraryJs.includes('saveExplainedCheckpoint(id,studyBook)'));
- assert.ok(libraryJs.includes("db.transaction(SUMMARIES_STORE,'readonly')"));
+ assert.ok(libraryJs.includes("db.transaction([SUMMARIES_STORE,COVERS_STORE],'readonly')"),"Library uses only lightweight summaries and shared covers");
  const app=readFileSync('src/AppV15.jsx','utf8');
  assert.ok(app.includes('saveExplainedCheckpoint(savedId,explained)'));
  assert.ok(app.includes('onePassV135:true'));
