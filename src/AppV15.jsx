@@ -776,7 +776,7 @@ export default function AppV14() {
   const repairingCoversRef=useRef(false);
   useEffect(()=>{
     if(repairingCoversRef.current||activeScreen!=='library'||!libraryItems.length)return;
-    const duplicates=findDuplicateWebCovers(libraryItems);
+    const duplicates=findDuplicateWebCovers(libraryItems).filter(item=>!item.explicitSharedCoverV145);
     if(!duplicates.length)return;
     repairingCoversRef.current=true;
     (async()=>{
