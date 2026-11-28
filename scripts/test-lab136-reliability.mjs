@@ -61,7 +61,7 @@ const stored=await saveLibraryBook({id:'lab136-large',fileName:'Manuale.pdf',
 const update={...large.editionsV36,pages:[draft],verifiedChunkVariants:0,
  qualityBlockCharsV136:16000};
 await saveExplainedCheckpoint(stored.id,{...large,editionsV36:update});
-const handle=await dbRequest(indexedDB.open('studybook-ai',3));
+const handle=await dbRequest(indexedDB.open('studybook-ai'));
 const tx=handle.transaction('bookStudyCheckpoints','readonly');
 const persisted=await dbRequest(tx.objectStore('bookStudyCheckpoints').get(stored.id));
 handle.close();
@@ -76,7 +76,7 @@ const listings=await listLibraryBooks({});
 assert.equal(listings.length,1);
 assert.ok(!('studyBook' in listings[0]));
 // Legacy full-book checkpoints must still recover without data loss.
-const legacyDb=await dbRequest(indexedDB.open('studybook-ai',3));
+const legacyDb=await dbRequest(indexedDB.open('studybook-ai'));
 const legacyTx=legacyDb.transaction('bookStudyCheckpoints','readwrite');
 await dbRequest(legacyTx.objectStore('bookStudyCheckpoints').put({
  id:stored.id,studyBook:{...large,editionsV36:{...update,diagnostics:{legacy:true}}},
