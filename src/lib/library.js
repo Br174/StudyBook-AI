@@ -1,6 +1,8 @@
+import {coverKeyV145,resolveSharedCoversV145} from './sharedCoverV145.js';
 import {deleteSimplePagesForBookV50} from './simplePagesStoreV50.js';
 const DB_NAME = 'studybook-ai';
-const DB_VERSION = 3;
+const DB_VERSION = 4;
+const COVERS_STORE='sharedBookCoversV145';
 const SUMMARIES_STORE = 'bookSummaries';
 const CHECKPOINTS_STORE = 'bookStudyCheckpoints';
 const BOOKS_STORE = 'books';
@@ -31,6 +33,22 @@ function openDb() {
           if(!cursor)return;
           summaries.put(libraryBookSummary(cursor.value));
           cursor.continue();
+        };
+      }
+      if (!db.objectStoreNames.contains(COVERS_STORE)){
+        db.createObjectStore(COVERS_STORE,{keyPath:'id'});
+        // Enrich existing lightweight summaries, without replacing progress or books.
+        const index=tx.objectStore(SUMMARIES_STORE);
+        const cursor=books.openCursor();
+        cursor.onsuccess=()=>{
+          const row=cursor.result;if(!row)return;
+          const record=row.value, prior=index.get(record.id);
+          prior.onsuccess=()=>{
+            const summary=prior.result||libraryBookSummary(record);
+            const enriched=libraryBookSummary(record).metadata;
+            index.put({...summary,metadata:{...summary.metadata,sourceFingerprint:enriched.sourceFingerprint,sourceFormat:enriched.sourceFormat}});
+          };
+          row.continue();
         };
       }
       if (!db.objectStoreNames.contains(CHECKPOINTS_STORE))
@@ -109,6 +127,8 @@ export function libraryBookSummary(record={}){
     original:{...(summary.original||{name:summary.fileName}),
       available:Boolean(originalFile)},
     metadata:{...(summary.metadata||{}),
+      sourceFormat:sourceData?.sourceFormat||summary.metadata?.sourceFormat||'',
+      sourceFingerprint:sourceData?.originalFingerprint||sourceData?.canonicalBookMap?.originalFingerprint||studyBook?.canonicalBookMap?.originalFingerprint||summary.metadata?.sourceFingerprint||'',
       hasOriginal:Boolean(originalFile),
       hasProcessed:Boolean(studyBook||summary.metadata?.hasProcessed)}
   };
@@ -203,7 +223,8 @@ export async function saveLibraryBook({
       fidelityPassed: Boolean(studyBook?.quality?.fidelityGate?.passed),
       compressionPercent: Number(studyBook?.quality?.fidelityGate?.compressionPercent || 0),
       geminiEditionIncomplete: Boolean(studyBook?.editionsV36 && studyBook.editionsV36.complete !== true),
-      sourceFingerprint:String(studyBook?.canonicalBookMap?.originalFingerprint||
+      sourceFormat:sourceData?.sourceFormat||previous?.metadata?.sourceFormat||'',
+      sourceFingerprint:String(sourceData?.originalFingerprint||sourceData?.canonicalBookMap?.originalFingerprint||studyBook?.canonicalBookMap?.originalFingerprint||
         previous?.metadata?.sourceFingerprint||''),
       geminiEditionDrafted: Number(studyBook?.editionsV36?.draftUnitsSaved || 0),
       geminiEditionVerified: Number(studyBook?.editionsV36?.verifiedChunkVariants || 0),
@@ -236,12 +257,18 @@ export async function updateLibraryMetadata(id, patch = {}) {
   return next;
 }
 
+export async function setSharedBookCoverV145(id,src){
+ const record=await getLibraryBook(id),key=coverKeyV145(record);
+ if(!key||!src)throw Error('Copertina non modificabile per questo documento.');
+ await withStore(COVERS_STORE,'readwrite',store=>store.put({id:key,src}));
+ return true;
+}
 export async function listLibraryBooks({profileId=null}={}){
   const db=await openDb();
   try{
-    const summaries=await requestResult(db.transaction(SUMMARIES_STORE,'readonly')
-      .objectStore(SUMMARIES_STORE).getAll());
-    return summaries.filter(x=>!profileId||(x.profileId||'default')===profileId)
+    const tx=db.transaction([SUMMARIES_STORE,COVERS_STORE],'readonly');
+    const [summaries,choices]=await Promise.all([requestResult(tx.objectStore(SUMMARIES_STORE).getAll()),requestResult(tx.objectStore(COVERS_STORE).getAll())]);
+    return resolveSharedCoversV145(summaries.filter(x=>!profileId||(x.profileId||'default')===profileId),choices)
       .sort((a,b)=>String(b.updatedAt).localeCompare(String(a.updatedAt)));
   }finally{db.close()}
 }
