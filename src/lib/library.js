@@ -251,7 +251,7 @@ export async function listLibraryBooks({profileId=null}={}){
 // the tiny summary index first, then read at most eight likely matches. The
 // source fingerprint MUST be equal; titles or page counts alone never suffice.
 export async function findBestExplainedCheckpointV138({
-  sourceFingerprint,pageCount,fileName='',profileId='default',excludeId=null
+  sourceFingerprint,pageCount,fileName='',profileId='default',excludeId=null,sourceMapMatch=null
 }={}){
  const fingerprint=String(sourceFingerprint||'');
  if(fingerprint.length<16||!Number.isInteger(pageCount)||pageCount<1)return null;
@@ -276,6 +276,7 @@ export async function findBestExplainedCheckpointV138({
      edition?.sourceFingerprint!==fingerprint||
      edition?.version!=='lab126-whole-book-comprehension-v1'||
      Number(edition.originalPages||0)!==pageCount)continue;
+  if(typeof sourceMapMatch==='function'&&!sourceMapMatch(record.studyBook.canonicalBookMap))continue;
   const verified=Math.max(0,Number(edition.verifiedChunkVariants||0));
   const drafts=Math.max(0,Number(edition.draftUnitsSaved||0));
   const importance=verified*(pageCount+1)+drafts;
