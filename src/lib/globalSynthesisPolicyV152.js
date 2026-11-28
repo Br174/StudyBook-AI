@@ -15,8 +15,9 @@ export function sourceBlocksV152(source,cap=SOURCE_CAP){
   while(start<p.text.length){
    let end=Math.min(p.text.length,start+cap-180);
    if(end<p.text.length&&/[\uD800-\uDBFF]/u.test(p.text.charAt(end-1)))end--;
-   const item={label:p.label,offset:start,text:p.text.slice(start,end)};
-   const size=JSON.stringify(item).length+1;
+   let item={label:p.label,offset:start,text:p.text.slice(start,end)};
+   let size=JSON.stringify(item).length+1;
+   while(size>cap&&end>start+1){end=start+Math.max(1,Math.floor((end-start)*0.7));if(end>start+1&&/[\uD800-\uDBFF]/u.test(p.text.charAt(end-1)))end--;item={label:p.label,offset:start,text:p.text.slice(start,end)};size=JSON.stringify(item).length+1;}
    if(items.length&&used+size>cap)flush();
    items.push(item);used+=size;start=end;
   }

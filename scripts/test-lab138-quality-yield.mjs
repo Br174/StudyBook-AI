@@ -145,7 +145,7 @@ try{
  assert.ok(reopen.includes('getLibraryBook(libraryId)'));
  assert.ok(reopen.includes('resumeGeminiEditions(prior)'));
  assert.ok(reopen.indexOf('getLibraryBook(libraryId)')<
-   reopen.indexOf('createStudyBook(documentData, fileName)'),
+   reopen.indexOf('prepareSequence152(documentData,fileName)'),
   'Originali must search the existing checkpoint BEFORE starting a new book');
  assert.equal(exact.verifiedPages,9);
  assert.equal(exact.draftedPages,24);

@@ -3,8 +3,11 @@ import {loadResumeState,saveResumeState,deleteResumeState} from './resumeStore.j
 import {readGeminiPause,registerGeminiPause} from './geminiQuotaControllerV36.js';
 import {GLOBAL_CONTRACT,sourceBlocksV152,groupNotesV152,validatePlanV152,validateOutputV152} from './globalSynthesisPolicyV152.js';
 const key=id=>'studybook-global-v152:'+id;
-export const readGlobalV152=id=>loadResumeState(key(id));
-export const deleteGlobalV152=id=>deleteResumeState(key(id));
+const publishedKey=id=>key(id)+':ready';
+export const readGlobalDraftV152=id=>loadResumeState(key(id));
+const readDraft=readGlobalDraftV152;
+export const readGlobalV152=id=>loadResumeState(publishedKey(id));
+export async function deleteGlobalV152(id){await deleteResumeState(key(id));await deleteResumeState(publishedKey(id));}
 async function persist(id,state){if(!await saveResumeState(key(id),state))throw Error('Impossibile salvare la sintesi sul dispositivo.');}
 async function invoke(mode,payload,signal){
  const pause=await readGeminiPause();
@@ -25,7 +28,7 @@ export async function prepareGlobalV152(id,source,title,{onProgress=()=>{},signa
  const input=sourceBlocksV152(source),fingerprint=source?.canonicalBookMap?.originalFingerprint||source?.originalFingerprint||null;
  // For formats without a canonical fingerprint use exact text hash.
  const identity=fingerprint||Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(input.blocks))))).map(x=>x.toString(16).padStart(2,'0')).join('');
- let s=await readGlobalV152(id);
+ let s=await readDraft(id);
  if(s?.identity!==identity)s={identity,title,notes:[],fusion:{},pages:[],missing:input.missing,sourcePages:input.pages,sourceChars:input.chars};
  if(s.plan){onProgress('Proposte recuperate');return s;}
  for(let i=s.notes.length;i<input.blocks.length;i++){
@@ -50,12 +53,12 @@ export async function prepareGlobalV152(id,source,title,{onProgress=()=>{},signa
  const plan=validatePlanV152(await request('plan',{title,sourcePages:input.pages,sourceChars:input.chars,notes,missing:input.missing.length},signal));
  s={...s,globalNotes:notes,plan};await persist(id,s);return s;
 }
-export async function writeGlobalV152(id,state,count,{onProgress=()=>{},signal,request=invoke}={}){
+export async function writeGlobalV152(id,state,count,{onProgress=()=>{},signal,request=invoke,repeat=false}={}){
  validatePlanV152(state.plan);
  if(!state.plan.options.some(x=>x.pages===count))throw Error('Lunghezza non proposta.');
- let s=state.selected===count?{...state}:{...state,selected:count,pages:[],outline:null,complete:false};
+ let s=state.selected===count&&!(repeat&&state.complete)?{...state}:{...state,selected:count,pages:[],outline:null,complete:false};
  await persist(id,s);
- if(s.complete)return s;
+ if(s.complete){if(!await saveResumeState(publishedKey(id),s))throw Error('Salvataggio sintesi non riuscito.');return s;}
  if(!s.outline){onProgress('Organizzazione del testo unico');const out=await request('outline',{title:s.title,notes:s.globalNotes,total:count},signal);s={...s,outline:out.notes};await persist(id,s);}
  while(s.pages.length<count){
   if(signal?.aborted)throw Error('Sintesi interrotta.');
@@ -65,5 +68,5 @@ export async function writeGlobalV152(id,state,count,{onProgress=()=>{},signal,r
   const pages=validateOutputV152(out,n).map((p,i)=>({...p,label:String(start+i)}));
   s={...s,pages:[...s.pages,...pages]};await persist(id,s);
  }
- s={...s,complete:true};await persist(id,s);return s;
+ s={...s,complete:true};await persist(id,s);if(!await saveResumeState(publishedKey(id),s))throw Error('Salvataggio sintesi non riuscito.');return s;
 }

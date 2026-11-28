@@ -37,16 +37,16 @@ export function GlobalReaderV152({id,state,accessibility,onClose}){
   </article>
  </section>;
 }
-export function GlobalLibraryV152({items,accessibility,onOpen,onRefresh}){
+export function GlobalLibraryV152({items,accessibility,onOpen,onRefresh,onRepeat}){
  const [records,setRecords]=useState([]);
  useEffect(()=>{let live=true;void Promise.all(items.map(async item=>({item,state:await readGlobalV152(item.id)}))).then(x=>{if(live)setRecords(x.filter(y=>y.state?.complete));});return()=>{live=false};},[items]);
- return <div>{records.length?records.map(({item,state})=><article key={item.id} className="sb-rework-book-card"><strong>{item.fileName}</strong><p>{state.pages.length} pagine · Sintesi generale</p><button onClick={()=>onOpen(item.id,state)}>Leggi / Studia</button><button onClick={()=>void exportGlobalV152(state)}>Scarica PDF</button><button onClick={async()=>{if(window.confirm('Eliminare soltanto la sintesi generale?')){await deleteGlobalV152(item.id);setRecords(old=>old.filter(x=>x.item.id!==item.id));onRefresh?.();}}}>Elimina sintesi</button></article>):<p>Nessuna sintesi generale completata.</p>}</div>;
+ return <div>{records.length?records.map(({item,state})=><article key={item.id} className="sb-rework-book-card"><strong>{item.fileName}</strong><p>{state.pages.length} pagine · Sintesi generale</p><button onClick={()=>onOpen(item.id,state)}>Leggi / Studia</button><button onClick={()=>void exportGlobalV152(state)}>Scarica PDF</button><button onClick={()=>onRepeat?.(item.id,'global')}>Ripeti sintesi generale</button><button onClick={async()=>{if(window.confirm('Eliminare soltanto la sintesi generale?')){await deleteGlobalV152(item.id);setRecords(old=>old.filter(x=>x.item.id!==item.id));onRefresh?.();}}}>Elimina sintesi</button></article>):<p>Nessuna sintesi generale completata.</p>}</div>;
 }
 export function GlobalChoiceV152({job,onConfirm,onCancel}){
- const [choice,setChoice]=useState(null),[deep,setDeep]=useState(true);
- useEffect(()=>setChoice(job.state?.selected||job.state?.plan?.recommended||null),[job.state?.plan]);
+ const [choice,setChoice]=useState(null),[deep,setDeep]=useState(!job.repeat);
+ useEffect(()=>setChoice(job.repeat?job.state?.plan?.recommended:job.state?.selected||job.state?.plan?.recommended||null),[job.state?.plan,job.repeat]);
  return <section className="sb-independent146" aria-label="Prepara sintesi generale"><header className="sb-independent146-header"><strong>Sintesi generale</strong><button disabled={job.busy} onClick={onCancel}>Chiudi</button></header><article className="sb-settings-card"><h2>{job.title}</h2>
  {job.busy?<p role="status">{job.progress||'Analisi in corso…'}</p>:job.error?<><p role="alert">{job.error}</p><button onClick={()=>onConfirm(null,deep)}>Riprendi dal checkpoint</button></>:job.state?.plan?<><p>{job.state.plan.reason}</p><div style={{display:'grid',gridTemplateColumns:'repeat(2,minmax(0,1fr))',gap:8}}>{job.state.plan.options.map(x=><button type="button" key={x.pages} aria-pressed={choice===x.pages} style={{padding:14,borderRadius:12,background:choice===x.pages?'#1767ab':'#fff',color:choice===x.pages?'white':'#1767ab',border:'1px solid #1767ab'}} onClick={()=>setChoice(x.pages)}><strong>{x.pages} pagine</strong><br/>{x.label}{x.pages===job.state.plan.recommended&&<><br/>Consigliata dall’AI</>}</button>)}</div><label><input type="checkbox" checked={deep} onChange={e=>setDeep(e.target.checked)}/> Avvia poi automaticamente il riassunto al 50%</label><button disabled={!choice} onClick={()=>onConfirm(choice,deep)}>Avvia sintesi</button></>:null}
- {!job.busy&&<button onClick={()=>onConfirm(0,true)}>Solo riassunto al 50%</button>}
+ {!job.busy&&!job.repeat&&<button onClick={()=>onConfirm(0,true)}>Solo riassunto al 50%</button>}
  </article></section>;
 }

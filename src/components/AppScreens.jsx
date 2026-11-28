@@ -199,7 +199,7 @@ function ScanPhotoPreview({ blob, title }) {
   return url ? <img src={url} alt={title} loading="lazy" decoding="async" /> : <StudyIcon name="photo" size={21}/>;
 }
 
-export function LibraryScreen({ items, accessibility,onOpenGlobal,onOpenBook, onDeleteBook, onRenameBook, onReprocessBook, onRecoverOriginal,
+export function LibraryScreen({ items, accessibility,onOpenGlobal,onRepeatVersion,onOpenBook, onDeleteBook, onRenameBook, onReprocessBook, onRecoverOriginal,
   reworkCatalog={states:{},pdfs:[]},onBuildReworkedPdf,onAccessReworkedPdf,processingStatus = '', processingProgress = {done:0,total:0}, acquisitionProgress=null, onSetCoverFile, onGenerateCover, onResetCover, initialView = 'all', scannerProps = {}, onRefreshScans }) {
   const [area, setArea] = useState('subjects');
   const [view, setView] = useState(initialView);
@@ -286,7 +286,7 @@ export function LibraryScreen({ items, accessibility,onOpenGlobal,onOpenBook, on
       <button type="button" className="sb-library-folder-back" onClick={()=>setView('all')}>← Torna alle categorie</button>
       <h2 className="sb-library-folder-heading">{categories.find(x=>x.id===view)?.title||'Libri'}</h2>
       {reworkMessage&&<p role="status" className="sb-library-folder-status">{reworkMessage}</p>}
-      {view === 'global' ? <GlobalLibraryV152 items={items} accessibility={accessibility} onOpen={onOpenGlobal}/> : view === 'simple' ? <SimplePagesLibraryV50 items={items} /> :
+      {view === 'global' ? <GlobalLibraryV152 items={items} accessibility={accessibility} onOpen={onOpenGlobal} onRepeat={onRepeatVersion} onRefresh={()=>setGlobalBooks(n=>Math.max(0,n-1))}/> : view === 'simple' ? <SimplePagesLibraryV50 items={items} /> :
        view === 'scans' ? <ScannerArchive {...scannerProps} onBack={() => setView('all')} backLabel="← Torna alla Libreria" /> :
        view === 'pending'?<div className="sb-rework-book-list">
         {pendingBooks.length?pendingBooks.map(item=>{
@@ -425,6 +425,7 @@ export function LibraryScreen({ items, accessibility,onOpenGlobal,onOpenBook, on
                   finally{setCoverProcessing('');}
                 }}>↺ Ripristina copertina originale</button>
               )}
+              {onRepeatVersion&&<><button type="button" disabled={Boolean(coverProcessing)} onClick={()=>{const id=actionCandidate.id;setActionCandidate(null);void onRepeatVersion(id,'global');}}>Sintesi generale · Crea o ripeti</button><button type="button" disabled={Boolean(coverProcessing)} onClick={()=>{const id=actionCandidate.id;setActionCandidate(null);void onRepeatVersion(id,'deep');}}>Solo riassunto al 50% · Rigenera</button></>}
               {actionCandidate.metadata?.hasProcessed && onReprocessBook && (
                 <button type="button" disabled={Boolean(coverProcessing)} onClick={()=>{
                   setReprocessCandidate(actionCandidate); setReprocessMode('text'); setActionCandidate(null); setReprocessError('');

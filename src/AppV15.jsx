@@ -44,7 +44,7 @@ import {readReformulationsV132,storeReworkedPdfV132,readReworkedPdfV132,
  catalogReformulationsV132,deleteReformulationsV132} from './lib/reformulationsStoreV132.js';
 import ExplainedReaderV122 from './components/ExplainedReaderV122.jsx';
 import {GlobalReaderV152,GlobalChoiceV152} from './components/GlobalSynthesisV152.jsx';
-import {prepareGlobalV152,writeGlobalV152,readGlobalV152,deleteGlobalV152} from './lib/globalSynthesisV152.js';
+import {prepareGlobalV152,writeGlobalV152,readGlobalV152,readGlobalDraftV152,deleteGlobalV152} from './lib/globalSynthesisV152.js';
 import {rebalanceSavedStudyBookV67,canRebalanceBookV67} from './lib/studyRebalanceV67.js';
 import {STUDY_PILLAR_VERSION} from './lib/studyPillarV38.js';
 import {studyHomeAction,sameStoredDocument} from './lib/studyHomeFlowV38.js';
@@ -1081,7 +1081,7 @@ export default function AppV14() {
         setFileName('');
         setStudyModeOpen(false);
       }
-      if(!(await getLibraryBook(id))){await deleteReformulationsV132(id);await deleteGlobalV152(id);}
+      if(!(await getLibraryBook(id))){await deleteReformulationsV132(id);await deleteGlobalV152(id);setGlobalReady152(old=>old?.id===id?null:old);}
       await refreshLibrary(activeProfileId);
       if (originalRecord?.id === id && view !== 'processed') { setOriginalRecord(null); setOriginalReading(false); }
       setStatus(view === 'all' ? 'Libro eliminato definitivamente dalla Libreria' : 'Versione eliminata · altre versioni conservate');
@@ -1446,7 +1446,7 @@ export default function AppV14() {
   }
 
   async function createStudyBook(sourceData, sourceName, { fromScanner = false,
-    existingLibraryId=null,sourceFileForEpub=null,sourceFileForPdf=null,legacyEditionBackup=null } = {}) {
+    existingLibraryId=null,sourceFileForEpub=null,sourceFileForPdf=null,legacyEditionBackup=null,forceNewDeep152=false } = {}) {
     if (!sourceData || generating) return null;
     let generatedDraft = null;
     setGenerating(true);
@@ -1543,7 +1543,7 @@ export default function AppV14() {
         // richer unfinished checkpoint. Reuse it BEFORE the new-book 0/N
         // snapshot can overwrite progress. Never match by title alone.
         const pageCount=result.canonicalBookMap.pageCount;
-        const priorMatch=await findBestExplainedCheckpointV138({
+        const priorMatch=forceNewDeep152?null:await findBestExplainedCheckpointV138({
           sourceFingerprint:result.canonicalBookMap.originalFingerprint,
           // Include the CURRENT Library ID too. Opening the ORIGINAL tab
           // of an already processed book sets studyBook=null in the UI, but
@@ -1746,10 +1746,10 @@ export default function AppV14() {
     }
   }
 
-  async function prepareSequence152(source= documentData,title=fileName,id=libraryId,original=sourceFile){
+  async function prepareSequence152(source= documentData,title=fileName,id=libraryId,original=sourceFile,repeat=false){
     if(globalLock152.current||generating||importing||!source||!id)return;
     globalLock152.current=true;
-    const job={source,title,id,original,busy:true,progress:'Analisi dell’intero libro…'};
+    const job={source,title,id,original,repeat,busy:true,progress:'Analisi dell’intero libro…'};
     setGlobalJob152(job);
     try{
       const state=await prepareGlobalV152(id,source,title,{onProgress:progress=>setGlobalJob152(old=>({...old,progress}))});
@@ -1759,16 +1759,28 @@ export default function AppV14() {
   }
   async function confirmSequence152(count,deep=true){
     const job=globalJob152;if(!job||globalLock152.current)return;
-    if(count===null){await prepareSequence152(job.source,job.title,job.id,job.original);return;}
+    if(count===null){await prepareSequence152(job.source,job.title,job.id,job.original,job.repeat);return;}
     if(count===0){setGlobalJob152(null);await createStudyBook(job.source,job.title,{existingLibraryId:job.id,sourceFileForPdf:job.original,sourceFileForEpub:job.original});return;}
     globalLock152.current=true;setGlobalJob152({...job,busy:true,error:'',progress:'Creazione sintesi…'});
     try{
-      const state=await writeGlobalV152(job.id,job.state,count,{onProgress:progress=>setGlobalJob152(old=>({...old,progress}))});
+      const state=await writeGlobalV152(job.id,job.state,count,{repeat:job.repeat,onProgress:progress=>setGlobalJob152(old=>({...old,progress}))});
       setGlobalReady152({id:job.id,state});setGlobalReading152({id:job.id,state});setGlobalJob152(null);
       if(deep)await createStudyBook(job.source,job.title,{existingLibraryId:job.id,sourceFileForPdf:job.original,sourceFileForEpub:job.original});
       else{setLibraryInitialView('global');navigateTo('library');}
-    }catch(e){setGlobalJob152({...job,busy:false,error:e.message,state:await readGlobalV152(job.id)||job.state});}
+    }catch(e){setGlobalJob152({...job,busy:false,error:e.message,state:await readGlobalDraftV152(job.id)||job.state});}
     finally{globalLock152.current=false;}
+  }
+
+  async function chooseSavedVersion152(id,mode){
+    if(globalLock152.current||processingBusy146||libraryBusy||queueDispatch146.current){setError('Termina o riprendi il lavoro attivo prima di rigenerare.');return;}
+    const record=await getLibraryBook(id);
+    if(!record?.sourceData){setError('Testo originale non disponibile.');return;}
+    if(mode==='global'){await prepareSequence152(record.sourceData,record.fileName,id,record.originalFile,true);return;}
+    if(mode==='deep'){
+      if(!window.confirm('Rigenerare soltanto il riassunto al 50%? La sintesi generale non verrà modificata.'))return;
+      setLibraryId(id);setFileName(record.fileName);setDocumentData(record.sourceData);setSourceFile(record.originalFile||null);
+      await createStudyBook(record.sourceData,record.fileName,{existingLibraryId:id,sourceFileForPdf:record.originalFile,sourceFileForEpub:record.originalFile,forceNewDeep152:true});
+    }
   }
 
   async function generateBook() {
@@ -2810,7 +2822,7 @@ export default function AppV14() {
 
       {activeScreen === 'scans' && <ScannerArchive entries={archivedScans} busy={archiveBusy} onBack={goBack} onRestore={restoreScannerArchiveSelection} onDelete={deleteScannerArchiveSelection} onRenameCollection={renameScannerArchiveCollection} onRenamePhoto={renameScannerArchivePhoto} />}
 
-      {activeScreen === 'library' && <LibraryScreen items={libraryItems} initialView={libraryInitialView} accessibility={accessibility} onOpenGlobal={(id,state)=>setGlobalReading152({id,state})}
+      {activeScreen === 'library' && <LibraryScreen items={libraryItems} initialView={libraryInitialView} accessibility={accessibility} onOpenGlobal={(id,state)=>setGlobalReading152({id,state})} onRepeatVersion={chooseSavedVersion152}
         reworkCatalog={reworkCatalog} onBuildReworkedPdf={createReworkedPdf}
         onAccessReworkedPdf={accessReworkedPdf} onOpenBook={openFromLibraryCover} onDeleteBook={removeLibraryItem} onRenameBook={renameLibraryBook} onReprocessBook={reprocessLibraryItem} onRecoverOriginal={recoverSourceFromLibrary} processingStatus={status} processingProgress={progress} acquisitionProgress={importAcquisition} onSetCoverFile={chooseLibraryCover} onGenerateCover={findAndApplyLibraryCover} onResetCover={resetLibraryCover} onRefreshScans={refreshArchiveForLibrary}
         scannerProps={{ entries: archivedScans, busy: archiveBusy, onRestore: restoreScannerArchiveSelection, onDelete: deleteScannerArchiveSelection, onRenameCollection: renameScannerArchiveCollection, onRenamePhoto: renameScannerArchivePhoto }} />}

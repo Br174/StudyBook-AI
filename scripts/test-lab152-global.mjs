@@ -27,4 +27,8 @@ const count=calls.length;await prepareGlobalV152('lab152test',source,'Prova',{re
 const out=await writeGlobalV152('lab152test',s,4,{request});
 assert.equal(out.pages.length,4);assert.equal((await readGlobalV152('lab152test')).complete,true);
 assert.equal(readingQueueV151('global',out.pages.map(p=>({label:p.label,text:p.text})),'1',0,true).length,4);
+const published=await readGlobalV152('lab152test');
+await assert.rejects(()=>writeGlobalV152('lab152test',out,4,{repeat:true,request:async()=>{throw Error('Interruzione');}}));
+assert.deepEqual(await readGlobalV152('lab152test'),published,'La sintesi pubblicata resta leggibile durante la rigenerazione');
+const again=await writeGlobalV152('lab152test',out,4,{repeat:true,request});assert.equal(again.pages.length,4);
 console.log('LAB152 PASS: 2101 PDF pages, >2000 EPUB pages, exact batch coverage, 4 proposals, persistent isolated summary and voice.');
