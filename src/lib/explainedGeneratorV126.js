@@ -292,8 +292,8 @@ export async function generateExplainedBookV126(book,{
    glossaryPrecisionV140:focusedV140,tailReliableV141:tailV141,
    lengthTargetScaleV140,precisionV140,
    verificationScope:quickV139?'length-and-structure-only':'legacy-didactic-audit',
-   localReadV135:onePassV135?{pages:source.length,total:source.length,
-    method:'verified-local-source',semanticCertified:false}:null,
+   localReadV135:onePassV135?{pages:source.filter(p=>!p.sourceUnavailableV143).length,total:source.length,
+    method:source.some(p=>p.sourceUnavailableV143)?'partial-local-source':'verified-local-source',semanticCertified:false}:null,
    comprehensionV126,complete:done,
    status:done?(reserved?'complete-with-reservations':'complete'):status,
    completeWithReservations:done&&reserved>0,
@@ -580,7 +580,7 @@ export async function generateExplainedBookV126(book,{
  // cannot prevent explanation of the other pages that were actually read.
  // Each page still needs its OWN valid map before it can be explained.
  diagnostics.globalComprehensionGate=onePassV135?
-  'local-source-'+source.length+'-of-'+source.length:
+  'local-source-'+source.filter(p=>!p.sourceUnavailableV143).length+'-of-'+source.length:
   checked.complete?'verified-'+source.length+'-of-'+source.length:
   'partial-'+checked.verifiedPages+'-of-'+source.length;
  const pendingPages=()=>source.filter(p=>p.segments.length&&
