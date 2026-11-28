@@ -10,6 +10,7 @@ import {EXPLAINED_POLICY_V126,EXPLAINED_AUDIT_V126,COMPREHENSION_REVISION_V126,
  studyUnitsV126,auditExplainedPageV139} from './explainedStagesV126.js';
 import {percentReduced} from './studyPillarV38.js';
 import {nextLengthTargetScaleV140,targetScaleV140} from './explainedQualityV140.js';
+import {nextTargetV144,adaptiveStateV144,adaptBlockV144,normalizeSegmentOrderV144,shortProviderPauseV144} from './explainedAdaptiveV144.js';
 import {MAX_CORRECTIONS_V127,repairAttemptV127,correctionRemainingV127,
  betterExplainedDraftV127,reservedExplainedPageV127,reserveAcceptedV127,
  usableExplainedDraftV127,
@@ -134,7 +135,7 @@ function contextCheckpoint(originalPages,records){
 
 export async function generateExplainedBookV126(book,{
  onProgress=async()=>{},onActivity=()=>{},signal=null,retryReviewed=false,
- fastLengthV139=false,glossaryPrecisionV140=false,tailReliableV141=false
+ fastLengthV139=false,glossaryPrecisionV140=false,tailReliableV141=false,adaptiveV144=false
 }={}){
  const source=originalExplainedPagesV122(book);
  const previous=book?.editionsV36?.version===EXPLAINED_POLICY_V126&&
@@ -146,6 +147,8 @@ export async function generateExplainedBookV126(book,{
  const quickV139=Boolean(onePassV135&&fastLengthV139);
  const focusedV140=quickV139&&glossaryPrecisionV140===true;
  const tailV141=Boolean(focusedV140&&tailReliableV141);
+ const useAdaptiveV144=Boolean(tailV141&&adaptiveV144);
+ let adaptive=adaptiveStateV144(previous?.adaptiveV144,previous);
  let lengthTargetScaleV140=targetScaleV140(previous?.lengthTargetScaleV140);
  const correctionLimit=quickV139?2:MAX_CORRECTIONS_V127;
  const maps=new Map(),saved=new Map(),rejected=new Set();
@@ -159,7 +162,7 @@ export async function generateExplainedBookV126(book,{
  // LAB139: retire an inherited QUALITY-YIELD shrink. Use the existing
  // 40k-safe preflight; split only on real 413/422/truncation, not on
  // subjective AI acceptance. Never change the provider transport cap.
- let qualityBlockCharsV136=quickV139?MAX_STAGE_SOURCE:
+ let qualityBlockCharsV136=useAdaptiveV144?adaptive.cap:quickV139?MAX_STAGE_SOURCE:
   Math.max(V136_MIN_QUALITY_BLOCK_CHARS,
    Math.min(MAX_STAGE_SOURCE,Number(previous?.qualityBlockCharsV136)||MAX_STAGE_SOURCE));
  const markUnread=(p,code='')=>{
@@ -291,6 +294,7 @@ export async function generateExplainedBookV126(book,{
    onePassV135,qualityBlockCharsV136,lengthOnlyV139:quickV139,
    glossaryPrecisionV140:focusedV140,tailReliableV141:tailV141,
    lengthTargetScaleV140,precisionV140,
+   ...(useAdaptiveV144?{adaptiveV144:adaptive}:{}),
    verificationScope:quickV139?'length-and-structure-only':'legacy-didactic-audit',
    localReadV135:onePassV135?{pages:source.filter(p=>!p.sourceUnavailableV143).length,total:source.length,
     method:source.some(p=>p.sourceUnavailableV143)?'partial-local-source':'verified-local-source',semanticCertified:false}:null,
@@ -359,8 +363,9 @@ export async function generateExplainedBookV126(book,{
      Math.max(1,...group.map(p=>Number(repairs.get(p.id)?.corrections||0)+1)):0,
     correctionMax:correctionLimit});
    try{
+    const requestScale=lengthTargetScaleV140;
     const {reply,response}=await requestPhaseV126(phase,pages,context,signal,
-    correction,modelCandidate,onePassV135,quickV139,focusedV140,lengthTargetScaleV140,tailV141);
+    correction,modelCandidate,onePassV135,quickV139,focusedV140,requestScale,tailV141);
    if(modelCandidate&&Number.isFinite(reply.status)){
     const reportedModel=response?.model||modelCandidate;
     const received=Array.isArray(response?.pages)?response.pages.length:0;
@@ -387,12 +392,17 @@ export async function generateExplainedBookV126(book,{
       lastError=code;break;
      }
      if(isCooldown(reply.status,code)){
-      const pause=(quickV139&&reply.status===503?
+      let pause=(quickV139&&reply.status===503?
        providerPauseV139:providerPauseV128)(providerRecoveryV128,{
        httpStatus:reply.status,code,
        retryAfterSeconds:response?.retryAfterSeconds??
         reply.headers?.get?.('Retry-After')??null
       });
+      if(useAdaptiveV144&&reply.status===503){
+       adaptive=adaptBlockV144(adaptive,{status:503});
+       qualityBlockCharsV136=adaptive.cap;
+       pause=shortProviderPauseV144(pause,response?.retryAfterSeconds??reply.headers?.get?.('Retry-After'));
+      }
       providerRecoveryV128=pause.state;
       diagnostics.retryAt=pause.retryAt;
       diagnostics.retrySeconds=pause.seconds;
@@ -433,8 +443,9 @@ export async function generateExplainedBookV126(book,{
      await publish(phase==='comprehend'?'comprehension':'partial');
      continue;
     }
+    const observations=[];
     for(let i=0;i<group.length;i++){
-     const p=group[i],ans=response.pages[i];
+     const p=group[i],ans=useAdaptiveV144&&phase==='explain'?normalizeSegmentOrderV144(group[i],response.pages[i]):response.pages[i];
      if(phase==='comprehend'){
       const map={...ans,review:auditComprehensionV126(p,ans)};
       maps.set(p.id,map);
@@ -444,6 +455,7 @@ export async function generateExplainedBookV126(book,{
       const review=quickV139?auditExplainedPageV139(p,ans):
        auditExplainedPageV126(p,ans,maps.get(p.id),
         {onePassV135,strictSourceLinesV138:onePassV135});
+      observations.push(review);
       if(saved.get(p.id)?.review?.ready===true&&!review.ready)continue;
       const candidate=pageWithSource(p,{...ans,review});
       const earlier=saved.get(p.id);
@@ -480,8 +492,21 @@ export async function generateExplainedBookV126(book,{
     // LAB140 learns from the length of pages ALREADY received. This is a
     // pure scalar update, not a new Gemini call, semantic audit or rewrite.
     if(phase==='explain'&&focusedV140)
-     lengthTargetScaleV140=nextLengthTargetScaleV140(lengthTargetScaleV140,
-      group.map(p=>saved.get(p.id)?.review));
+     lengthTargetScaleV140=useAdaptiveV144?nextTargetV144(requestScale,observations):
+      nextLengthTargetScaleV140(lengthTargetScaleV140,group.map(p=>saved.get(p.id)?.review));
+    if(phase==='explain'&&useAdaptiveV144){
+     const capBefore=adaptive.cap;
+     adaptive=adaptBlockV144(adaptive,{status:200,count:group.length,
+      ready:observations.filter(r=>r.ready).length});
+     qualityBlockCharsV136=adaptive.cap;
+     if(capBefore!==adaptive.cap&&index+1<queue.length){
+      const remaining=queue.slice(index+1).flat();
+      const replanned=planStageBlocksV126(remaining,{stage:phase,maps,context,
+       maxSourceChars:Math.min(providerRecoveryV128.maxBlockChars,qualityBlockCharsV136)});
+      queue.splice(index+1,queue.length-index-1,...replanned);
+      diagnostics.plannedRequests=queue.length;
+     }
+    }
     // An HTTP-200 batch with too few conforming pages is a content-yield
     // problem. Reduce ONLY remaining blocks, never repeat already-sent pages.
     // The first/last batch can itself have near-zero usable output.
@@ -602,10 +627,15 @@ export async function generateExplainedBookV126(book,{
    correctionStrategy:['mirata','guidata','strutturale','concetti','finale'][
     Math.min(4,Number(state?.corrections||0))]}};
  };
- const initial=pendingPages().map(p=>repairs.get(p.id)?.initial
-  ?repairInput(p):p);
- if(initial.length)await runStage('explain',initial,{
-  correction:initial.every(p=>repairs.get(p.id)?.initial)});
+ const initial=pendingPages();
+ if(useAdaptiveV144){
+  // Preserve every accepted page; finish the never-drafted pages first.
+  const fresh=initial.filter(p=>!saved.has(p.id)&&!repairs.get(p.id)?.initial);
+  if(fresh.length)await runStage('explain',fresh);
+ }else if(initial.length){
+  const batch=initial.map(p=>repairs.get(p.id)?.initial?repairInput(p):p);
+  await runStage('explain',batch,{correction:batch.every(p=>repairs.get(p.id)?.initial)});
+ }
  // A quality failure is recoverable locally, without making the user
  // tap the button or restarting the whole book. Only rejected pages return.
  for(let round=0;round<correctionLimit&&!lastError;round++){
