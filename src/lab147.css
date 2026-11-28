@@ -1,0 +1,67 @@
+/* LAB147: screen-only reflow. Preserve app/reader design and local carousels.
+   Root containment is a guard, not a replacement for intrinsic-size fixes. */
+@media screen {
+ html,body,#root {width:100%;max-width:100%;min-width:0;margin-inline:0;}
+ html,body {overflow-x:clip;}
+ .sb-app-frame {box-sizing:border-box;width:100%;max-width:100%;min-width:0;}
+ .sb-app-frame>.sb-screen,.sb-independent146>.sb-screen {max-width:calc(100% - 28px);min-width:0;}
+ .sb-topbar,.sb-topbar-left,.sb-top-actions,.sb-home-primary,.sb-home-workspace,
+ .sb-home-recent,.sb-resume-panel,.sb-download-book-row,.sb-download-book-content,
+ .sb-v122-page-progress,.sb-ia-inline-progress,.sb-open-book-workspace,
+ .sb-open-book-overview,.sb-open-book-copy,.sb-book-actions,.sb-quality-card,
+ .sb-library-grid,.sb-library-head,.sb-settings-card,.sb-screen-head {
+   min-width:0;max-width:100%;box-sizing:border-box;
+ }
+ .sb-screen-head>*,.sb-library-head>*,.sb-open-book-overview>*,
+ .sb-quality-card>*,.sb-book-actions>*,.sb-v122-page-progress>*,
+ .sb-v122-page-progress>div:first-child>* {min-width:0;max-width:100%;}
+ .sb-job146 {box-sizing:border-box;display:flex;flex-wrap:wrap;align-items:center;
+   justify-content:space-between;gap:4px 10px;width:calc(100% - 24px);
+   max-width:calc(100% - 24px);min-width:0;align-self:center;margin-inline:12px;
+   white-space:normal;overflow-wrap:anywhere;}
+ .sb-job146>strong {flex:1 1 100%;min-width:0;max-width:100%;white-space:normal;
+   overflow-wrap:anywhere;word-break:normal;text-overflow:clip;overflow:visible;}
+ .sb-job146>span {flex:0 1 auto;min-width:0;max-width:100%;white-space:normal;
+   overflow-wrap:anywhere;}
+ .sb-job146>button {flex:0 0 auto;}
+ .sb-independent146 {box-sizing:border-box;inset:0;width:100%;max-width:100vw;
+   min-width:0;overflow-y:auto;overflow-x:clip;align-items:stretch;}
+ .sb-independent146>* {min-width:0;max-width:100%;}
+ .sb-independent146-header,.sb-independent146-footer {flex-wrap:wrap;width:100%;max-width:100%;min-width:0;}
+ .sb-independent146-header>*,.sb-independent146-footer>* {min-width:0;max-width:100%;white-space:normal;overflow-wrap:anywhere;}
+ .sb-independent146 .sb-job146 {max-width:calc(100% - 24px);}
+ .sb-v122-page-progress>div:first-child {flex-wrap:wrap;}
+ .sb-v122-page-progress,.sb-download-book-content,.sb-open-book-copy,
+ .sb-screen-head,.sb-quality-card,.sb-settings-card,.sb-global-error {overflow-wrap:anywhere;}
+ .sb-explained-reader,.study-mode {min-width:0;max-width:100vw;box-sizing:border-box;}
+ .sb-explained-toolbar,.sb-explained-toolbar-top,.sb-explained-sheet,.sb-explained-grid,
+ .sb-explained-page-controls,.sb-explained-page-select {min-width:0;max-width:100%;}
+ .sb-explained-toolbar button,.sb-explained-page-select select {min-width:0;max-width:100%;}
+ .sb-explained-toolbar button {white-space:normal;overflow-wrap:anywhere;}
+ .sb-explained-page-select {flex-wrap:wrap;}
+ .sb-explained-reader .sb-explained-sheet {overflow-wrap:anywhere;}
+ .sb-bottom-nav {max-width:calc(100% - 24px);}
+ .sb-home-recent-track,.sb-library-modes,.sb-filter-strip {min-width:0;max-width:100%;overflow-x:auto;overscroll-behavior-x:contain;}
+ .sb-crop145,.sb-camera145,.sb-opening145 {max-width:100vw;min-width:0;box-sizing:border-box;}
+ .sb-crop145 header,.sb-crop145 footer,.sb-camera145 .sb-lenses145 {flex-wrap:wrap;}
+ .sb-camera145 input[type=range] {min-width:0;max-width:100%;}
+}
+@media screen and (max-width:480px) {
+ .sb-topbar {gap:6px;}
+ .sb-top-actions {flex-shrink:1;min-width:0;}
+ .sb-top-actions button {min-width:0;white-space:normal;overflow-wrap:anywhere;}
+ .sb-independent146-header,.sb-independent146-footer {gap:5px;padding-inline:8px;}
+ .sb-independent146-header button,.sb-independent146-footer button {padding-inline:8px;}
+ .sb-resume-panel-v46 .sb-download-book-content {flex:1 1 0;}
+ .sb-v122-page-progress>div:first-child>strong {flex:1 1 100%;}
+ .sb-v122-page-progress>div:first-child>span {flex:1 1 100%;}
+ .sb-explained-toolbar-top {grid-template-columns:minmax(0,1fr) minmax(0,1fr);}
+ .sb-explained-page-controls {grid-template-columns:44px minmax(0,1fr) 44px;}
+ .sb-explained-page-select select {min-width:0;width:100%;flex:1 1 60px;}
+}
+@media screen and (max-width:340px) {
+ .sb-independent146-header strong {font-size:.9rem;}
+ .sb-studio-screen .sb-open-book-overview {grid-template-columns:minmax(0,34%) minmax(0,1fr);}
+ .sb-explained-toolbar-top {grid-template-columns:minmax(0,1fr);}
+ .sb-explained-toolbar .sb-explained-simple {justify-self:stretch;max-width:100%;}
+}
