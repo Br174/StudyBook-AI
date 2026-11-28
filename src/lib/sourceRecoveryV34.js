@@ -5,10 +5,11 @@ import { requireIntegrityForStudy } from './integrity360Core.js';
 import { compareAcquisitions, auditSourceAgainstOriginal } from './sourceShieldV34.js';
 import { auditBookSourceCoverage } from './studyQualityGuard.js';
 import { markResumeStatePublished } from './resumeStore.js';
+import {preparePdfStudySourceV143,buildPdfStudyShellV143,migratePdfCheckpointV143} from './pdfStudyShellV143.js';
 
 export async function reacquireFromSavedPdf(id,{
   loadBook=getLibraryBook,saveBook=saveLibraryBook,read=null,build=null,
-  audit=auditBookSourceCoverage,onProgress,
+  audit=auditBookSourceCoverage,onProgress,allowPartialPdfV143=false,
 }={}) {
   const record=await loadBook(id);
   if (!record?.originalFile) throw new Error('PDF originale non conservato: non posso ricostruire le parti mancanti.');
@@ -35,7 +36,7 @@ export async function reacquireFromSavedPdf(id,{
     : suspiciousFromAudit;
   const retriever=read || (await import('./documentParserV11.js')).readSourceFile;
   onProgress?.({phase:'source-recovery-start',done:0,total:1,reviewPages:suspicious.length});
-  const fresh=await retriever(file,{
+  let fresh=await retriever(file,{
     autoOcr:false,textOnly:true,retryPages:suspicious,
     forceReextractAll:!previouslyAudited || !suspiciousFromAudit.length,
     onProgress,
@@ -44,12 +45,15 @@ export async function reacquireFromSavedPdf(id,{
     throw new Error('Riesame interrotto: originale e precedente versione sono conservati.');
   if (old?.originalFingerprint && old.originalFingerprint !== fresh.originalFingerprint)
     throw new Error('L’impronta del PDF non coincide con il documento precedente: nessun dato sostituito.');
-  requireIntegrityForStudy(fresh);
+  if(allowPartialPdfV143)fresh=preparePdfStudySourceV143(fresh);
+  else requireIntegrityForStudy(fresh);
   const compare=compareAcquisitions(old,fresh);
   if (old?.pages?.length && !compare.publishable)
     throw new Error('Il nuovo testo presenta pagine più corte o meno complete del precedente. Originale e precedente libro conservati.');
   let generated=record.studyBook||null;
-  if (generated) {
+  if(generated&&allowPartialPdfV143){
+    generated=migratePdfCheckpointV143(generated,buildPdfStudyShellV143(fresh));
+  }else if (generated) {
     const builder=build || (await import('./studyEngineV10.js')).buildStudyBook;
     generated=await builder(fresh,{
       level:record.studyBook.level||'studio',preferAi:true,forceFresh:true,
@@ -79,5 +83,5 @@ export async function reacquireFromSavedPdf(id,{
   if (!saved || saved.id!==record.id) throw new Error('Salvataggio non confermato: verifica la Libreria.');
   if (generated?.resumeSignature||generated?.quality?.resumeSignature)
     await markResumeStatePublished(generated.resumeSignature||generated.quality.resumeSignature);
-  return {record:saved,sourceComparison:compare,reviewPages:fresh.sourceShield?.reviewPages||[]};
+  return {record:saved,sourceComparison:compare,reviewPages:[...new Set([...(fresh.sourceShield?.reviewPages||[]),...(fresh.sourceAvailabilityV143?.reservedSourcePages||[])])]};
 }
