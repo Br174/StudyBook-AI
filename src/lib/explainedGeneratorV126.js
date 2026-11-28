@@ -355,7 +355,8 @@ export async function generateExplainedBookV126(book,{
    diagnostics.activePages=group.map(p=>p.physicalPage);
    diagnostics.correctionCycle=correction?Math.max(1,...group.map(p=>
     Number(repairs.get(p.id)?.corrections||0)+1)):0;
-   await publish(phase==='comprehend'?'comprehension':'partial',{persist:false});
+   // LAB152: transient activity uses the existing lightweight onActivity path;
+   // full snapshot is built only when checkpoint data changes.
    onActivity({phase:phase==='comprehend'?'book-comprehension':
      correction?'explained-page-repair':'explained-page-block',
     pageStart:group[0].physicalPage,pageEnd:group.at(-1).physicalPage,

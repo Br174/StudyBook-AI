@@ -43,6 +43,8 @@ import {applyApprovedReformulationsV132} from './lib/pageReformulationV132.js';
 import {readReformulationsV132,storeReworkedPdfV132,readReworkedPdfV132,
  catalogReformulationsV132,deleteReformulationsV132} from './lib/reformulationsStoreV132.js';
 import ExplainedReaderV122 from './components/ExplainedReaderV122.jsx';
+import {GlobalReaderV152,GlobalChoiceV152} from './components/GlobalSynthesisV152.jsx';
+import {prepareGlobalV152,writeGlobalV152,readGlobalV152,deleteGlobalV152} from './lib/globalSynthesisV152.js';
 import {rebalanceSavedStudyBookV67,canRebalanceBookV67} from './lib/studyRebalanceV67.js';
 import {STUDY_PILLAR_VERSION} from './lib/studyPillarV38.js';
 import {studyHomeAction,sameStoredDocument} from './lib/studyHomeFlowV38.js';
@@ -240,6 +242,8 @@ export default function AppV14() {
   const [archiveBusy, setArchiveBusy] = useState(false);
 
   const [libraryItems, setLibraryItems] = useState([]);
+  const [globalJob152,setGlobalJob152]=useState(null),[globalReading152,setGlobalReading152]=useState(null),[globalReady152,setGlobalReady152]=useState(null);
+  const globalLock152=useRef(false);
   const [reworkCatalog,setReworkCatalog]=useState({states:{},pdfs:[]});
   const [libraryBusy, setLibraryBusy] = useState(false);
   const [libraryInitialView, setLibraryInitialView] = useState('all');
@@ -284,7 +288,7 @@ export default function AppV14() {
   );
   const progressPercent = progress.total ? Math.round((progress.done / progress.total) * 100) : 0;
   const currentIncomplete=Boolean(studyBook?.editionsV36&&studyBook.editionsV36.complete!==true&&documentData);
-  const processingBusy146=generating||importing||resumeBusy||Boolean(currentIncomplete);
+  const processingBusy146=generating||importing||resumeBusy||Boolean(currentIncomplete)||Boolean(globalJob152?.busy);
   const scanLocked146=generating&&documentData?.sourceFormat==='scan';
   const queueCount146=queue146.filter(x=>x.profileId===activeProfileId).length;
   const homeAction=studyHomeAction({
@@ -1077,7 +1081,7 @@ export default function AppV14() {
         setFileName('');
         setStudyModeOpen(false);
       }
-      if(!(await getLibraryBook(id)))await deleteReformulationsV132(id);
+      if(!(await getLibraryBook(id))){await deleteReformulationsV132(id);await deleteGlobalV152(id);}
       await refreshLibrary(activeProfileId);
       if (originalRecord?.id === id && view !== 'processed') { setOriginalRecord(null); setOriginalReading(false); }
       setStatus(view === 'all' ? 'Libro eliminato definitivamente dalla Libreria' : 'Versione eliminata · altre versioni conservate');
@@ -1742,6 +1746,31 @@ export default function AppV14() {
     }
   }
 
+  async function prepareSequence152(source= documentData,title=fileName,id=libraryId,original=sourceFile){
+    if(globalLock152.current||generating||importing||!source||!id)return;
+    globalLock152.current=true;
+    const job={source,title,id,original,busy:true,progress:'Analisi dell’intero libro…'};
+    setGlobalJob152(job);
+    try{
+      const state=await prepareGlobalV152(id,source,title,{onProgress:progress=>setGlobalJob152(old=>({...old,progress}))});
+      setGlobalJob152({...job,state,busy:false});
+    }catch(e){setGlobalJob152({...job,busy:false,error:e.message});}
+    finally{globalLock152.current=false;}
+  }
+  async function confirmSequence152(count,deep=true){
+    const job=globalJob152;if(!job||globalLock152.current)return;
+    if(count===null){await prepareSequence152(job.source,job.title,job.id,job.original);return;}
+    if(count===0){setGlobalJob152(null);await createStudyBook(job.source,job.title,{existingLibraryId:job.id,sourceFileForPdf:job.original,sourceFileForEpub:job.original});return;}
+    globalLock152.current=true;setGlobalJob152({...job,busy:true,error:'',progress:'Creazione sintesi…'});
+    try{
+      const state=await writeGlobalV152(job.id,job.state,count,{onProgress:progress=>setGlobalJob152(old=>({...old,progress}))});
+      setGlobalReady152({id:job.id,state});setGlobalReading152({id:job.id,state});setGlobalJob152(null);
+      if(deep)await createStudyBook(job.source,job.title,{existingLibraryId:job.id,sourceFileForPdf:job.original,sourceFileForEpub:job.original});
+      else{setLibraryInitialView('global');navigateTo('library');}
+    }catch(e){setGlobalJob152({...job,busy:false,error:e.message,state:await readGlobalV152(job.id)||job.state});}
+    finally{globalLock152.current=false;}
+  }
+
   async function generateBook() {
     if(queueDispatch146.current&&!generating)return;
     // Never preprocess the same incomplete book again on a second Home tap.
@@ -1758,7 +1787,7 @@ export default function AppV14() {
       navigateTo('studio');
       return;
     }
-    await createStudyBook(documentData,fileName);
+    await prepareSequence152(documentData,fileName);
   }
 
   // Direct resume, also after Android process death: always reload the stored
@@ -2636,7 +2665,7 @@ export default function AppV14() {
       }
     }
     // L'elaborazione è consentita solo dopo il secondo clic esplicito di conferma.
-    await createStudyBook(documentData, fileName);
+    await prepareSequence152(documentData,fileName);
   }
 
   async function openOriginalNative() {
@@ -2781,7 +2810,7 @@ export default function AppV14() {
 
       {activeScreen === 'scans' && <ScannerArchive entries={archivedScans} busy={archiveBusy} onBack={goBack} onRestore={restoreScannerArchiveSelection} onDelete={deleteScannerArchiveSelection} onRenameCollection={renameScannerArchiveCollection} onRenamePhoto={renameScannerArchivePhoto} />}
 
-      {activeScreen === 'library' && <LibraryScreen items={libraryItems} initialView={libraryInitialView}
+      {activeScreen === 'library' && <LibraryScreen items={libraryItems} initialView={libraryInitialView} accessibility={accessibility} onOpenGlobal={(id,state)=>setGlobalReading152({id,state})}
         reworkCatalog={reworkCatalog} onBuildReworkedPdf={createReworkedPdf}
         onAccessReworkedPdf={accessReworkedPdf} onOpenBook={openFromLibraryCover} onDeleteBook={removeLibraryItem} onRenameBook={renameLibraryBook} onReprocessBook={reprocessLibraryItem} onRecoverOriginal={recoverSourceFromLibrary} processingStatus={status} processingProgress={progress} acquisitionProgress={importAcquisition} onSetCoverFile={chooseLibraryCover} onGenerateCover={findAndApplyLibraryCover} onResetCover={resetLibraryCover} onRefreshScans={refreshArchiveForLibrary}
         scannerProps={{ entries: archivedScans, busy: archiveBusy, onRestore: restoreScannerArchiveSelection, onDelete: deleteScannerArchiveSelection, onRenameCollection: renameScannerArchiveCollection, onRenamePhoto: renameScannerArchivePhoto }} />}
@@ -2846,6 +2875,9 @@ export default function AppV14() {
         </div>
       )}
 
+      {globalReady152&&!globalReading152&&<button className="sb-job146" onClick={()=>setGlobalReading152(globalReady152)}>Sintesi generale pronta · Leggi e studia</button>}
+      {globalJob152&&<GlobalChoiceV152 job={globalJob152} onConfirm={confirmSequence152} onCancel={()=>setGlobalJob152(null)}/>}
+      {globalReading152&&<GlobalReaderV152 key={globalReading152.id} id={globalReading152.id} state={globalReading152.state} accessibility={accessibility} onClose={()=>setGlobalReading152(null)}/>}
       {cropFile145&&<ScannerCropV145 file={cropFile145} onCancel={()=>setCropFile145(null)} onConfirm={async file=>{if(!await addScanPage(file,{precompressed:true}))throw Error('Foto non salvata. Riprova senza perdere il ritaglio.');setCropFile145(null);}}/>}
 
       {independent146&&<IndependentBookV146 key={independent146.record.id+':'+independent146.original} record={independent146.record} original={independent146.original} initialReader={independent146.openReader} cover={bookCoverV145(libraryItems.find(item=>item.id===independent146.record.id))} scannedPhoto={independent146.record.sourceData?.sourceFormat==='scan'?(archivedScans.find(p=>independent146.record.sourceData.scanArchivePhotoIds?.includes(p.id))?.blob||null):null} accessibility={accessibility} processingLabel={fileName||'Elaborazione'} processingPercent={progressPercent} queueCount={queueCount146} queueNotice={queueNotice146} onQueue={queueBook146} onRename={renameLibraryBook} onReformulated={()=>void refreshReworkCatalog()} onClose={()=>setIndependent146(null)} onHome={goHome} onLibrary={()=>{setIndependent146(null);setLibraryInitialView('all');navigateTo('library')}} onProcessing={()=>{setIndependent146(null);navigateTo('studio')}}/>}

@@ -8,6 +8,8 @@ import {leaveBookVoiceV151} from '../lib/bookSpeechV151.js';
 import RenameTitleDialog from './RenameTitleDialog.jsx';
 import ScannerArchive from './ScannerArchive.jsx';
 import SimplePagesLibraryV50 from './SimplePagesLibraryV50.jsx';
+import {GlobalLibraryV152} from './GlobalSynthesisV152.jsx';
+import {readGlobalV152} from '../lib/globalSynthesisV152.js';
 import {listSimplePagesV50} from '../lib/simplePagesStoreV50.js';
 import {progressDiagnostic} from '../lib/geminiRecoveryV39.js';
 import {bookAcquisitionProgressV46} from '../lib/bookAcquisitionV46.js';
@@ -197,11 +199,13 @@ function ScanPhotoPreview({ blob, title }) {
   return url ? <img src={url} alt={title} loading="lazy" decoding="async" /> : <StudyIcon name="photo" size={21}/>;
 }
 
-export function LibraryScreen({ items, onOpenBook, onDeleteBook, onRenameBook, onReprocessBook, onRecoverOriginal,
+export function LibraryScreen({ items, accessibility,onOpenGlobal,onOpenBook, onDeleteBook, onRenameBook, onReprocessBook, onRecoverOriginal,
   reworkCatalog={states:{},pdfs:[]},onBuildReworkedPdf,onAccessReworkedPdf,processingStatus = '', processingProgress = {done:0,total:0}, acquisitionProgress=null, onSetCoverFile, onGenerateCover, onResetCover, initialView = 'all', scannerProps = {}, onRefreshScans }) {
   const [area, setArea] = useState('subjects');
   const [view, setView] = useState(initialView);
   const [simpleBooks,setSimpleBooks]=useState(0);
+  const [globalBooks,setGlobalBooks]=useState(0);
+  useEffect(()=>{let live=true;void Promise.all(items.map(i=>readGlobalV152(i.id))).then(x=>{if(live)setGlobalBooks(x.filter(s=>s?.complete).length);});return()=>{live=false};},[items,view]);
   const [reworkBusy,setReworkBusy]=useState('');
   const [reworkMessage,setReworkMessage]=useState('');
   useEffect(()=>setView(initialView),[initialView]);
@@ -258,7 +262,8 @@ export function LibraryScreen({ items, onOpenBook, onDeleteBook, onRenameBook, o
    {id:'pending',title:'Da rielaborare',subtitle:'Nuovi PDF da creare',
     count:pendingBooks.length,icon:'↻'},
    {id:'rewritten',title:'Rielaborati',subtitle:'PDF già creati',
-    count:createdPdfs.length,icon:'✓'}
+    count:createdPdfs.length,icon:'✓'},
+   {id:'global',title:'Sintesi generale',subtitle:'Visione completa e compatta',count:globalBooks,icon:'≡'}
   ];
   return (
     <section className="sb-screen sb-library-screen">
@@ -281,7 +286,7 @@ export function LibraryScreen({ items, onOpenBook, onDeleteBook, onRenameBook, o
       <button type="button" className="sb-library-folder-back" onClick={()=>setView('all')}>← Torna alle categorie</button>
       <h2 className="sb-library-folder-heading">{categories.find(x=>x.id===view)?.title||'Libri'}</h2>
       {reworkMessage&&<p role="status" className="sb-library-folder-status">{reworkMessage}</p>}
-      {view === 'simple' ? <SimplePagesLibraryV50 items={items} /> :
+      {view === 'global' ? <GlobalLibraryV152 items={items} accessibility={accessibility} onOpen={onOpenGlobal}/> : view === 'simple' ? <SimplePagesLibraryV50 items={items} /> :
        view === 'scans' ? <ScannerArchive {...scannerProps} onBack={() => setView('all')} backLabel="← Torna alla Libreria" /> :
        view === 'pending'?<div className="sb-rework-book-list">
         {pendingBooks.length?pendingBooks.map(item=>{

@@ -15,7 +15,9 @@ import explainedV141Handler from '../api/explainedV141.js';
 import studyToolsV130Handler from '../api/studyToolsV130.js';
 import manualRiformulaV132Handler from '../api/manualRiformulaV132.js';
 
+import globalV152Handler from '../api/globalSynthesisV152.js';
 const API_ROUTES = new Map([
+  ['/api/global/v152',globalV152Handler],
   ['/api/summarize', summarizeHandler],
   ['/api/explain', explainHandler],
   ['/api/refine', refineHandler],

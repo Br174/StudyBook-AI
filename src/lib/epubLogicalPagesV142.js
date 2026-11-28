@@ -2,7 +2,6 @@
 // A logical study page is NOT a printed page. No new Gemini calls are made here.
 // Offset-based slicing proves exact text coverage even for very long paragraphs.
 export const EPUB_LOGICAL_CONTRACT_V142='lab142-epub-immutable-logical-pages-v1';
-const MAX_PAGES=2000;
 const DEFAULT_CHARS=3200;
 const cleanParagraph=x=>String(x||'');
 const isSha=x=>/^[0-9a-f]{64}$/iu.test(String(x||''));
@@ -54,12 +53,8 @@ export function buildEpubLogicalPagesV142(source,{fingerprint,fingerprintBasis='
  if(!text.trim())throw Error('EPUB privo di testo utilizzabile: originale conservato.');
  if(String(source.fullText||'')&&String(source.fullText)!==text)
   throw Error('Testo EPUB e capitoli non coincidono: nessuna pagina inventata.');
- // Keep <=2000 pages on a large ebook, but never create a 120k-character
- // page that would exceed the existing native source-page safety limit.
- const target=Math.max(1600,Math.ceil(Number(targetChars)||DEFAULT_CHARS),
-  Math.ceil(text.length/1600));
- if(target>100000)
-  throw Error('EPUB oltre il limite di 2000 pagine logiche verificabili.');
+ // Stable logical page size, independent of total book length.
+ const target=Math.min(100000,Math.max(1600,Math.ceil(Number(targetChars)||DEFAULT_CHARS)));
  const logical=[],verified=[];
  let start=0;
  while(start<text.length){
@@ -88,8 +83,6 @@ export function buildEpubLogicalPagesV142(source,{fingerprint,fingerprintBasis='
   verified.push({pageNumber:n,text:body,status:'verified',logicalPage:true,
    sourceStart:start,sourceEnd:end,sourceLineCount:Math.max(1,Math.ceil(body.length/92)),
    widthPt:595.28,heightPt:841.89});
-  if(logical.length>MAX_PAGES)
-   throw Error('EPUB oltre il limite di 2000 pagine logiche.');
   start=end;
  }
  if(logical.map(p=>p.text).join('')!==text||

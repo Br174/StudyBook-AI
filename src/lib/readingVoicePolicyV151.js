@@ -1,6 +1,6 @@
 // LAB151: immutable mode-specific queues, no network or fallback across modes.
 export function readingQueueV151(mode,items,startLabel,offset=0,continuous=false){
- if(!['original','explained','simple'].includes(mode))throw Error('Percorso vocale non valido.');
+ if(!['original','explained','simple','global'].includes(mode))throw Error('Percorso vocale non valido.');
  const list=items.filter(x=>x&&typeof x.label!=='undefined'&&typeof x.text==='string');
  const start=list.findIndex(x=>String(x.label)===String(startLabel));
  if(start<0||!list[start].text.trim())return [];

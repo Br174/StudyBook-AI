@@ -13,13 +13,12 @@ const legacyReadAuditV125=new WeakMap();
 const clean=value=>String(value??'').normalize('NFC').trim();
 const normalized=value=>clean(value).replace(/\s+/gu,' ').toLocaleLowerCase('it-IT');
 const plain=value=>String(value||'').replace(/\*\*/g,'');
-const PAGE_MAX=2000;
 export const MAX_EXPLAINED_PAGE_SOURCE_CHARS_V122=120000;
 function lineKey(line){return normalized(line).replace(/^[\dIVX.\-\s]+/u,'').trim();}
 
 export function originalExplainedPagesV122(book){
  const map=book?.canonicalBookMap;
- if(!Array.isArray(map?.pages)||!map.pages.length||map.pages.length>PAGE_MAX||
+ if(!Array.isArray(map?.pages)||!map.pages.length||
     map.pages.length!==map.pageCount)
   throw Object.assign(new Error('Mappa pagine originali non verificata.'),{code:'V122_SOURCE_MAP_MISSING'});
  if(!/^[a-f0-9]{64}$/iu.test(String(map.originalFingerprint||'')))

@@ -1,0 +1,69 @@
+import {Capacitor} from '@capacitor/core';
+import {loadResumeState,saveResumeState,deleteResumeState} from './resumeStore.js';
+import {readGeminiPause,registerGeminiPause} from './geminiQuotaControllerV36.js';
+import {GLOBAL_CONTRACT,sourceBlocksV152,groupNotesV152,validatePlanV152,validateOutputV152} from './globalSynthesisPolicyV152.js';
+const key=id=>'studybook-global-v152:'+id;
+export const readGlobalV152=id=>loadResumeState(key(id));
+export const deleteGlobalV152=id=>deleteResumeState(key(id));
+async function persist(id,state){if(!await saveResumeState(key(id),state))throw Error('Impossibile salvare la sintesi sul dispositivo.');}
+async function invoke(mode,payload,signal){
+ const pause=await readGeminiPause();
+ if(pause)throw Error('Gemini in pausa: riprendi dopo '+(pause.retryAt||'la riattivazione del servizio')+'.');
+ const base=Capacitor.isNativePlatform()?'https://studybook-ai-synthesis152.brunoverlezza.workers.dev':'';
+ const c=new AbortController(),abort=()=>c.abort();signal?.addEventListener('abort',abort,{once:true});
+ if(signal?.aborted)c.abort();
+ const timer=setTimeout(abort,125000);
+ try{
+  const r=await fetch(base+'/api/global/v152',{method:'POST',signal:c.signal,headers:{'Content-Type':'application/json'},body:JSON.stringify({mode,payload})});
+  const data=await r.json().catch(()=>null);
+  if(!r.ok){if(data?.quota)await registerGeminiPause(data.quota);throw Error(data?.error||'Servizio sintesi non disponibile (HTTP '+r.status+').');}
+  if(data?.contract!==GLOBAL_CONTRACT||data.engine!=='gemini-live')throw Error('Servizio sintesi non aggiornato.');
+  return data.result;
+ }finally{clearTimeout(timer);signal?.removeEventListener('abort',abort);}
+}
+export async function prepareGlobalV152(id,source,title,{onProgress=()=>{},signal,request=invoke}={}){
+ const input=sourceBlocksV152(source),fingerprint=source?.canonicalBookMap?.originalFingerprint||source?.originalFingerprint||null;
+ // For formats without a canonical fingerprint use exact text hash.
+ const identity=fingerprint||Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(input.blocks))))).map(x=>x.toString(16).padStart(2,'0')).join('');
+ let s=await readGlobalV152(id);
+ if(s?.identity!==identity)s={identity,title,notes:[],fusion:{},pages:[],missing:input.missing,sourcePages:input.pages,sourceChars:input.chars};
+ if(s.plan){onProgress('Proposte recuperate');return s;}
+ for(let i=s.notes.length;i<input.blocks.length;i++){
+  if(signal?.aborted)throw Error('Analisi interrotta.');
+  onProgress('Analisi globale · blocco '+(i+1)+'/'+input.blocks.length);
+  const out=await request('map',{title,block:input.blocks[i]},signal);
+  if(!out?.notes?.trim())throw Error('Dossier mancante.');
+  s={...s,notes:[...s.notes,out.notes]};await persist(id,s);
+ }
+ let notes=s.notes,level=0;
+ while(groupNotesV152(notes).length>1){
+  const groups=groupNotesV152(notes),next=[];
+  for(let i=0;i<groups.length;i++){
+   const k=level+':'+i;
+   let value=s.fusion[k];
+   if(!value){onProgress('Fusione globale · '+(i+1)+'/'+groups.length);const out=await request('fuse',{title,notes:groups[i]},signal);value=out.notes;if(!value?.trim())throw Error('Fusione incompleta.');s={...s,fusion:{...s.fusion,[k]:value}};await persist(id,s);}
+   next.push(value);
+  }
+  if(next.length>=notes.length)throw Error('Fusione non progressiva.');
+  notes=next;level++;
+ }
+ const plan=validatePlanV152(await request('plan',{title,sourcePages:input.pages,sourceChars:input.chars,notes,missing:input.missing.length},signal));
+ s={...s,globalNotes:notes,plan};await persist(id,s);return s;
+}
+export async function writeGlobalV152(id,state,count,{onProgress=()=>{},signal,request=invoke}={}){
+ validatePlanV152(state.plan);
+ if(!state.plan.options.some(x=>x.pages===count))throw Error('Lunghezza non proposta.');
+ let s=state.selected===count?{...state}:{...state,selected:count,pages:[],outline:null,complete:false};
+ await persist(id,s);
+ if(s.complete)return s;
+ if(!s.outline){onProgress('Organizzazione del testo unico');const out=await request('outline',{title:s.title,notes:s.globalNotes,total:count},signal);s={...s,outline:out.notes};await persist(id,s);}
+ while(s.pages.length<count){
+  if(signal?.aborted)throw Error('Sintesi interrotta.');
+  const start=s.pages.length+1,n=Math.min(8,count-s.pages.length);
+  onProgress('Sintesi generale · '+s.pages.length+'/'+count+' pagine');
+  const out=await request('write',{title:s.title,notes:s.globalNotes,outline:s.outline,total:count,start,count:n,previous:s.pages.slice(-1).map(p=>p.text.slice(-1000))},signal);
+  const pages=validateOutputV152(out,n).map((p,i)=>({...p,label:String(start+i)}));
+  s={...s,pages:[...s.pages,...pages]};await persist(id,s);
+ }
+ s={...s,complete:true};await persist(id,s);return s;
+}

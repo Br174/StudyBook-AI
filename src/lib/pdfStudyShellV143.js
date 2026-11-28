@@ -10,7 +10,7 @@ const text=x=>String(x??'');
 export function preparePdfStudySourceV143(source){
  const m=source?.canonicalBookMap,raw=source?.pages;
  if(source?.sourceFormat!=='pdf'||!m||!Array.isArray(raw)||!Array.isArray(m.pages)||
-    !Number.isInteger(m.pageCount)||m.pageCount<1||m.pageCount>2000||
+    !Number.isInteger(m.pageCount)||m.pageCount<1||
     raw.length!==m.pageCount||m.pages.length!==m.pageCount||
     !/^[a-f0-9]{64}$/iu.test(m.originalFingerprint||'')||
     source.originalFingerprint!==m.originalFingerprint)
