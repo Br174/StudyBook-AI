@@ -1315,6 +1315,7 @@ export default function AppV14() {
           fastLengthV139:working?.editionsV36?.version===EXPLAINED_POLICY_V126,
           glossaryPrecisionV140:true,
           tailReliableV141:true,
+          adaptiveV144:true,
           onActivity:info=>{
             geminiLastActivityRef.current=Date.now();
             setGeminiStalled(false);
