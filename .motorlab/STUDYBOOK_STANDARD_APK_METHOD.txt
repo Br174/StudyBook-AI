@@ -39,4 +39,4 @@ TARGET_FAMILY=it.studybook.ai.lab.trial142; versionCode 2026114203; old trial111
 SOURCE=LAB142 verified unsigned Android run 46056061227 SUCCESS. SDK path restored.
 SIGNING_BOOTSTRAP=One explicit owner-approved initialization commit only, protected random 32+ character secret STUDYBOOK_SIGNING_V1_PASSWORD required. Encrypted PKCS12 GPG AES256 backup and public certificate only in dedicated GitHub prerelease; never upload plaintext private key. Download encrypted backup separately to owner's private storage; keep password separate. After first successful signing, pin public certificate fingerprint in future build policy and disable bootstrap generation path. No signing until secret configured.
 COST=GitHub Actions standard runner only; no Codespaces, no paid resources.
-STATUS=PREPARED_NOT_EXECUTED; no new signer or APK yet.
+STATUS=OWNER_CONFIRMED_SECRET_ADDED_20261128; initial signing run authorized; key and APK creation not yet verified. Do not regenerate after bootstrap.
