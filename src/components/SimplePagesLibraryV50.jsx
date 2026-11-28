@@ -1,3 +1,4 @@
+import {bookCoverV145} from '../lib/sharedCoverV145.js';
 import {useEffect,useState} from 'react';
 import {listSimplePagesV50} from '../lib/simplePagesStoreV50.js';
 import {exportSavedSimplePagesPdfV50} from '../lib/exportSimplePagesV50.js';
@@ -28,7 +29,7 @@ export default function SimplePagesLibraryV50({items=[]}){
     {!selected?<><h2>In parole semplici</h2>
       <p>Una sola spiegazione conservata per pagina, sempre l'ultima completata.</p>
       {books.length?books.map(b=><button type="button" className="sb-simple-library-item" key={b.id}
-        onClick={()=>setSelected(b.id)}><strong>{b.title}</strong><span>{b.count} pagine salvate ›</span></button>)
+        onClick={()=>setSelected(b.id)}>{bookCoverV145(items.find(item=>item.id===b.id))&&<img className="sb-shared-cover145" src={bookCoverV145(items.find(item=>item.id===b.id))} alt=""/>}<strong>{b.title}</strong><span>{b.count} pagine salvate ›</span></button>)
         :<p>Nessuna pagina salvata. Apri un libro e premi «In parole semplici».</p>}
     </>:<>
       <button type="button" className="sb-simple-library-back" onClick={()=>setSelected('')}>← Torna ai libri</button>
