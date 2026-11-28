@@ -119,6 +119,7 @@ export function composeExplainedSheetsV122(book,{
   };
   const rows=[];
   const segments=original.segments;
+  if(original.sourceUnavailableV143)rows.push({kind:'pending',text:'Pagina originale senza testo selezionabile o non leggibile. Consultare il PDF originale; nessun testo inventato.'});
   if(!ready&&!draft)rows.push({kind:'pending',text:'Testo della pagina non ancora disponibile.'});
   else{
    for(let i=0;i<=segments.length;i++){
