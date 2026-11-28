@@ -179,6 +179,12 @@ export async function generateExplainedBookV126(book,{
   return updated;
  };
  source.forEach((p,i)=>{
+  if(p.sourceUnavailableV143){
+   const reserved=reserveUnreadPageV127(p);
+   saved.set(p.id,{...reserved,review:{...reserved.review,
+    issues:['V143_PDF_SOURCE_TEXT_UNAVAILABLE'],sourceUnavailableV143:true}});
+   return;
+  }
   if(!p.segments.length)return;
   const oldMap=previous?.comprehensionV126?.pages?.[i];
   if(oldMap?.id===p.id)maps.set(p.id,{...oldMap,
@@ -313,7 +319,7 @@ export async function generateExplainedBookV126(book,{
   return s;
  };
  // Existing verified zero-text original pages pass through unchanged.
- for(const p of source.filter(p=>!p.segments.length)){
+ for(const p of source.filter(p=>!p.segments.length&&!p.sourceUnavailableV143)){
   saved.set(p.id,pageWithSource(p,{segments:[],glossary:[],review:{
    ready:true,issues:[],sizeCompliant:true,sourceUnits:0,outputUnits:0,
    auditRevision:EXPLAINED_AUDIT_V126,semanticCertified:false}}));
