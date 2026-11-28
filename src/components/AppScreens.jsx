@@ -1,3 +1,4 @@
+import {bookCoverV145} from '../lib/sharedCoverV145.js';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ACCESSIBILITY_PRESETS, readerCssVariables } from '../lib/accessibility.js';
 import { StudyIcon } from './StudyUiIcons.jsx';
@@ -21,13 +22,15 @@ function BookCover({ item, view = 'processed', onOpen, onDeleteRequest, onRename
   const [deleteArmed, setDeleteArmed] = useState(false);
   const holdTimer = useRef(null);
   const suppressClick = useRef(false);
+  const downAt145=useRef(null);
+  useEffect(()=>()=>clearHold(),[]);
   const title = stripExtension(item.fileName);
   const subject = item.subject || 'Altro';
   const pages = item.metadata?.pages || 0;
   const physical=bookAcquisitionProgressV46(item.metadata,acquisitionProgress);
   // LAB18: le copertine reali restano prioritarie quando presenti;
   // in assenza di copertina usiamo un volume disegnato senza modificare il record.
-  const coverUrl = item.coverCustom || item.coverOriginal || item.coverAI || item.coverUrl || item.metadata?.coverUrl || null;
+  const coverUrl = bookCoverV145(item);
   const available = view === 'original' ? item.metadata?.hasOriginal !== false : item.metadata?.hasProcessed !== false;
 
   function clearHold() {
@@ -35,7 +38,9 @@ function BookCover({ item, view = 'processed', onOpen, onDeleteRequest, onRename
     holdTimer.current = null;
   }
 
-  function startHold() {
+  function startHold(event) {
+    if(event.button!==0)return;
+    downAt145.current={x:event.clientX,y:event.clientY};
     clearHold();
     suppressClick.current = false;
     holdTimer.current = window.setTimeout(() => {
@@ -60,6 +65,7 @@ function BookCover({ item, view = 'processed', onOpen, onDeleteRequest, onRename
         type="button"
         className="sb-book-card"
         onPointerDown={startHold}
+        onPointerMove={event=>{const p=downAt145.current;if(p&&Math.hypot(event.clientX-p.x,event.clientY-p.y)>10)clearHold();}}
         onPointerUp={clearHold}
         onPointerCancel={clearHold}
         onPointerLeave={clearHold}
@@ -278,6 +284,7 @@ export function LibraryScreen({ items, onOpenBook, onDeleteBook, onRenameBook, o
         {pendingBooks.length?pendingBooks.map(item=>{
          const state=reworkCatalog.states[item.id];
          return <article key={item.id} className="sb-rework-book-card">
+          {bookCoverV145(item)&&<img className="sb-shared-cover145" src={bookCoverV145(item)} alt=""/>}
           <strong>{stripExtension(item.fileName)}</strong>
           <p>{state.acceptedCount} pagine riformulate e approvate · {item.metadata?.pages||0} pagine del libro</p>
           <button type="button" disabled={!!reworkBusy} onClick={async()=>{
@@ -292,6 +299,7 @@ export function LibraryScreen({ items, onOpenBook, onDeleteBook, onRenameBook, o
        </div>:
        view === 'rewritten'?<div className="sb-rework-book-list">
         {createdPdfs.length?createdPdfs.map(pdf=><article key={pdf.id} className="sb-rework-book-card">
+         {bookCoverV145(items.find(item=>item.id===pdf.bookId))&&<img className="sb-shared-cover145" src={bookCoverV145(items.find(item=>item.id===pdf.bookId))} alt=""/>}
          <strong>{stripExtension(pdf.fileName)}</strong>
          <p>{pdf.pages||0} pagine · {pdf.acceptedCount} riformulazioni applicate</p>
          <small>Creato il {new Date(pdf.createdAt).toLocaleString('it-IT')}</small>
@@ -498,7 +506,7 @@ function ScannedBookPhoto({ blob }) {
   return url ? <img className="sb-scanned-book-cover-photo" src={url} alt="Fotografia reale della pagina scannerizzata" /> : null;
 }
 
-export function StudioScreen({ studyBook, fileName, onRead, onStudy, onExport, onRenameBook, isOriginalOnly = false, sourceData = null, onPrepareOriginal, onResumeGemini, onRebalance, generating = false, status='', workPhase='idle', geminiStalled=false, originalRecord = null, originalReading = false, onCloseOriginalReader, onOpenOriginalNative, availableOriginals = [], onChooseOriginal, onImportOriginal, accessibility, scannedPhoto = null, reduction = 10, onReductionChange, reductionMeta = null }) {
+export function StudioScreen({ studyBook, fileName, onRead, onStudy, onExport, onRenameBook, isOriginalOnly = false, sourceData = null, onPrepareOriginal, onResumeGemini, onRebalance, generating = false, status='', workPhase='idle', geminiStalled=false, originalRecord = null, originalReading = false, onCloseOriginalReader, onOpenOriginalNative, availableOriginals = [], onChooseOriginal, onImportOriginal, accessibility, scannedPhoto = null, sharedCover=null, reduction = 10, onReductionChange, reductionMeta = null }) {
   const [exportVariant, setExportVariant] = useState('study');
   const [exportOpen, setExportOpen] = useState(false);
   const [exportBusy,setExportBusy]=useState('');
@@ -600,7 +608,7 @@ export function StudioScreen({ studyBook, fileName, onRead, onStudy, onExport, o
       <section className="sb-open-book-workspace" aria-label="Libro aperto">
         <div className="sb-open-book-overview">
           <div className={scannedPhoto ? 'sb-open-book-cover sb-scanned-book-cover' : 'sb-open-book-cover'}>
-            {scannedPhoto ? <ScannedBookPhoto blob={scannedPhoto} /> : <>
+            {scannedPhoto ? <ScannedBookPhoto blob={scannedPhoto} /> : sharedCover ? <img className="sb-shared-cover145" src={sharedCover} alt="Copertina del libro"/> : <>
               <span>{isOriginalOnly ? 'ORIGINALE' : 'STUDYBOOK'}</span>
               <strong>{isOriginalOnly ? 'Libro originale' : 'Libro di studio'}</strong>
             </>}
