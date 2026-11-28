@@ -4,6 +4,6 @@
 .sb-independent146 button,.sb-job146{touch-action:manipulation}
 .sb-independent146-header button,.sb-independent146-footer button{border:0;background:#e9f1fb;color:#155494;padding:10px;border-radius:10px}
 .sb-job146{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:8px 12px;padding:10px;border:1px solid #b8d7f5;border-radius:12px;background:#e9f4ff;color:#174b80;text-align:left;font-size:13px}
-.sb-job146 strong{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.sb-job146 span{white-space:nowrap}
+.sb-job146 strong{min-width:0;max-width:100%;white-space:normal;overflow-wrap:anywhere;word-break:normal}
+.sb-job146 span{min-width:0;white-space:normal;overflow-wrap:anywhere}
 .sb-independent146 .study-mode,.sb-independent146 .sb-explained-reader{z-index:10}
