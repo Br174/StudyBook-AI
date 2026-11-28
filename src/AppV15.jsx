@@ -302,7 +302,7 @@ export default function AppV14() {
     const activeEdition=studyBook?.editionsV36?.complete===false?studyBook.editionsV36:null;
     if(studyBook?.editionsV36?.complete===true&&libraryId===resumeCandidate?.id)return;
     const editions=activeEdition||resumeCandidate?.edition;
-    if(generating||resumeExecutionRef.current||resumeBusy||queueDispatch146.current||(!activeEdition&&queueCount146>0&&!queuedPause146)||!editions||editions.complete)return;
+    if(generating||importing||libraryBusy||openBookLock145.current||resumeExecutionRef.current||resumeBusy||queueDispatch146.current||(!activeEdition&&queueCount146>0&&!queuedPause146&&queue146.some(q=>q.id===resumeCandidate?.id&&q.profileId===activeProfileId))||!editions||editions.complete)return;
     const currentKey=activeEdition?libraryId:resumeCandidate?.id;
     // LAB73: saving full-page drafts is actual progress even before final certification.
     const verified=(Number(editions.verifiedChunkVariants)||0)+
@@ -335,7 +335,7 @@ export default function AppV14() {
       // Android can freeze timers or omit a visibility/focus event. Re-arm
       // THIS SAME timer with a slow fallback while hidden or another writer
       // is active. Never send Gemini work until the page is foreground-visible.
-      if(resumeBusy||generating){
+      if(resumeBusy||generating||importing||libraryBusy||queueDispatch146.current||openBookLock145.current){
         schedule(2500);return;
       }
       const recheck=autoResumeRecheckDelayV137(decision,plan,Date.now());
@@ -377,7 +377,7 @@ export default function AppV14() {
         window.removeEventListener('online',tryResume);
       }
     };
-  },[generating,resumeBusy,libraryId,documentData,studyBook?.editionsV36?.updatedAt,
+  },[generating,importing,libraryBusy,resumeBusy,libraryId,documentData,studyBook?.editionsV36?.updatedAt,
     queueCount146,queuedPause146,studyBook?.editionsV36?.status,studyBook?.editionsV36?.verifiedChunkVariants,
     studyBook?.editionsV36?.comprehensionV126?.verifiedPages,
     studyBook?.editionsV36?.quota?.retryAt,resumeCandidate?.id,
@@ -396,7 +396,7 @@ export default function AppV14() {
   }
   useEffect(()=>{
     const candidate=nextQueuedBookV146(queue146,{busy:generating||importing||libraryBusy||resumeBusy||resumeExecutionRef.current||queueDispatch146.current||openBookLock145.current||queuedPause146,
-      activeIncomplete:currentIncomplete,profileId:activeProfileId});
+      activeIncomplete:currentIncomplete||Boolean(resumeCandidate&&!queue146.some(q=>q.id===resumeCandidate.id&&q.profileId===activeProfileId)),profileId:activeProfileId});
     if(!candidate)return;
     // Single existing Gemini runner; no second concurrent generator.
     const timer=setTimeout(async()=>{
@@ -422,7 +422,7 @@ export default function AppV14() {
       finally{queueDispatch146.current=false;}
     },250);
     return()=>clearTimeout(timer);
-  },[queue146,queuedPause146,generating,importing,libraryBusy,resumeBusy,currentIncomplete,activeProfileId]);
+  },[queue146,queuedPause146,generating,importing,libraryBusy,resumeBusy,currentIncomplete,activeProfileId,resumeCandidate?.id]);
   function navigateTo(nextScreen, { replace = false } = {}) {
     if (!nextScreen || nextScreen === activeScreen) return;
     if (!replace) screenHistoryRef.current.push(activeScreen);
@@ -1084,7 +1084,7 @@ export default function AppV14() {
 
 
   async function recoverSourceFromLibrary(id) {
-    if (libraryBusy || importing || generating || scanProcessing) return false;
+    if (libraryBusy || processingBusy146 || queueDispatch146.current || scanProcessing) return false;
     setLibraryBusy(true); setImporting(true); setError('');
     setProgress({done:0,total:1});
     setStatus('Fonte Blindata · verifico la copia PDF originale conservata…');
@@ -1303,6 +1303,7 @@ export default function AppV14() {
 
   async function handleFile(event) {
     const file = event.target.files?.[0];
+    if(processingBusy146||queueDispatch146.current){setError('Importazione di un nuovo file disponibile al termine del lavoro attivo.');event.target.value='';return;}
     await processFile(file);
     event.target.value = '';
   }
@@ -1734,6 +1735,7 @@ export default function AppV14() {
   }
 
   async function generateBook() {
+    if(queueDispatch146.current&&!generating)return;
     // Never preprocess the same incomplete book again on a second Home tap.
     if(generating){
       if(studyBook)navigateTo('studio');
@@ -1972,6 +1974,7 @@ export default function AppV14() {
   }
 
   async function resumeFromHome({auto=false}={}){
+    if(queueDispatch146.current&&!generating)return;
     if(generating){
       // Opening the processing page is safe; aborting an active request is not.
       if(studyBook)navigateTo('studio');
@@ -2359,7 +2362,7 @@ export default function AppV14() {
   }
 
   async function finishScanSession() {
-    if (!scanPages.length || scanProcessing || generating || scanHasErrors) return;
+    if (!scanPages.length || scanProcessing || processingBusy146 || queueDispatch146.current || scanHasErrors) return;
     const pages = scanPages.map((page, index) => ({ pageNumber: index + 1, text: page.text.trim(), source: 'camera-ocr' }));
     const chapters = detectChaptersFromPages(pages);
     const sourceData = {
@@ -2590,7 +2593,7 @@ export default function AppV14() {
   }
 
   async function prepareOriginalForStudy() {
-    if (generating || importing || libraryBusy) return;
+    if (generating || importing || libraryBusy || queueDispatch146.current) return;
     if (!documentData?.chapters?.some(chapter => chapter.paragraphs?.length)) {
       if (originalRecord?.originalFile) {
         setStatus('Recupero l’acquisizione interrotta dal PDF conservato, senza creare duplicati…');
@@ -2722,7 +2725,7 @@ export default function AppV14() {
       <div className="scan-basket-actions">
         <button type="button" className="secondary-button" onClick={clearScanSession} disabled={scanProcessing || scanLocked146}>Svuota</button>
         <button type="button" className="scanner-button" onClick={openScanner} disabled={scanLocked146 || scannerOptimizing}>📷 Aggiungi pagina</button>
-        <button type="button" className="primary-button finish-scan-button" onClick={finishScanSession} disabled={scanProcessing || generating || scanHasErrors || scanReadyCount !== scanPages.length}>{generating ? `Elaborazione ${progressPercent}%` : 'Fine scansione · Crea libro'}</button>
+        <button type="button" className="primary-button finish-scan-button" onClick={finishScanSession} disabled={scanProcessing || processingBusy146 || scanHasErrors || scanReadyCount !== scanPages.length}>{generating ? `Elaborazione ${progressPercent}%` : 'Fine scansione · Crea libro'}</button>
       </div>
     </section>
   ) : null;
@@ -2744,10 +2747,11 @@ export default function AppV14() {
       {error && <div className="error-box sb-global-error">{error}</div>}
       {(processingBusy146||queueCount146>0)&&<button className="sb-job146" onClick={()=>{setIndependent146(null);navigateTo('studio')}}><strong>{fileName||'Elaborazione in corso'}</strong><span>{progressPercent}% · {queueCount146?queueCount146+' in coda':'Avanzamento'}</span></button>}
       {queueNotice146&&<div role="status" className="sb-job146">{queueNotice146}<button onClick={()=>setQueueNotice146('')}>×</button></div>}
+      {queuedPause146&&<button className="sb-job146" onClick={()=>setQueuedPause146(false)}>Riprova coda salvata</button>}
 
       {activeScreen === 'home' && (
         <HomeDashboardV16
-          status={status} importing={importing} generating={generating} scannerLocked={scanLocked146} libraryItems={libraryItems} archivedScans={archivedScans}
+          status={status} importing={importing} generating={generating} importLocked={processingBusy146} scannerLocked={scanLocked146} libraryItems={libraryItems} archivedScans={archivedScans}
           onImport={() => documentFileInputRef.current?.click()} onScanner={openScanner} onScannerArchive={openScannerArchive} onOpenOriginals={openOriginalHome} onOpenBook={openFromLibrary} onContinueBook={openContinueBook}
           onCategory={view => { setLibraryInitialView(view); navigateTo('library'); }}
           onViewAll={() => { setLibraryInitialView('all'); navigateTo('library'); }}
@@ -2836,7 +2840,7 @@ export default function AppV14() {
 
       {cropFile145&&<ScannerCropV145 file={cropFile145} onCancel={()=>setCropFile145(null)} onConfirm={async file=>{if(!await addScanPage(file,{precompressed:true}))throw Error('Foto non salvata. Riprova senza perdere il ritaglio.');setCropFile145(null);}}/>}
 
-      {independent146&&<IndependentBookV146 key={independent146.record.id+':'+independent146.original} record={independent146.record} original={independent146.original} initialReader={independent146.openReader} cover={bookCoverV145(libraryItems.find(item=>item.id===independent146.record.id))} scannedPhoto={independent146.record.sourceData?.sourceFormat==='scan'?(archivedScans.find(p=>independent146.record.sourceData.scanArchivePhotoIds?.includes(p.id))?.blob||null):null} accessibility={accessibility} processingLabel={fileName||'Elaborazione'} processingPercent={progressPercent} queueCount={queueCount146} onQueue={queueBook146} onRename={renameLibraryBook} onReformulated={()=>void refreshReworkCatalog()} onClose={()=>setIndependent146(null)} onHome={goHome} onLibrary={()=>{setIndependent146(null);setLibraryInitialView('all');navigateTo('library')}} onProcessing={()=>{setIndependent146(null);navigateTo('studio')}}/>}
+      {independent146&&<IndependentBookV146 key={independent146.record.id+':'+independent146.original} record={independent146.record} original={independent146.original} initialReader={independent146.openReader} cover={bookCoverV145(libraryItems.find(item=>item.id===independent146.record.id))} scannedPhoto={independent146.record.sourceData?.sourceFormat==='scan'?(archivedScans.find(p=>independent146.record.sourceData.scanArchivePhotoIds?.includes(p.id))?.blob||null):null} accessibility={accessibility} processingLabel={fileName||'Elaborazione'} processingPercent={progressPercent} queueCount={queueCount146} queueNotice={queueNotice146} onQueue={queueBook146} onRename={renameLibraryBook} onReformulated={()=>void refreshReworkCatalog()} onClose={()=>setIndependent146(null)} onHome={goHome} onLibrary={()=>{setIndependent146(null);setLibraryInitialView('all');navigateTo('library')}} onProcessing={()=>{setIndependent146(null);navigateTo('studio')}}/>}
       {!independent146&&studyModeOpen && precisionBook && (
         isExplainedBookV122(studyBook) && studyEntryMode==='reader'
           ? <ExplainedReaderV122 book={precisionBook} bookId={libraryId}
