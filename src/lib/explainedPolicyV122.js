@@ -40,7 +40,10 @@ export function originalExplainedPagesV122(book){
  }
  return map.pages.map((page,i)=>{
   const number=i+1;
-  if(page.physicalPage!==number||page.sourceStatus!=='verified')
+  const sourceUnavailableV143=map.sourceFormat==='pdf'&&
+   map.partialPdfPolicyV143==='lab143-pdf-page-local-source-reservation-v1'&&
+   ['text-unavailable','failed','ocr-pending'].includes(page.sourceStatus);
+  if(page.physicalPage!==number||(page.sourceStatus!=='verified'&&!sourceUnavailableV143))
    throw Object.assign(new Error('Pagina originale '+number+' non verificata.'),{code:'V122_SOURCE_PAGE_UNVERIFIED'});
   const source=String(page.text||'').normalize('NFC');
   if(source.length>MAX_EXPLAINED_PAGE_SOURCE_CHARS_V122)
@@ -78,6 +81,7 @@ export function originalExplainedPagesV122(book){
     lines.filter(line=>line.trim()).length,
    widthPt:page.widthPt||595.28,heightPt:page.heightPt||841.89,
    source,segments,headings:intro,
+   ...(sourceUnavailableV143?{sourceUnavailableV143:true}:{}),
    originalBodyLetters:segments.reduce((n,s)=>n+studyLetters(s.source),0)};
  });
 }
