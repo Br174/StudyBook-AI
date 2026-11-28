@@ -19,6 +19,7 @@ import {
   saveExplainedCheckpoint,
   saveProfile,
   updateLibraryMetadata,
+  setSharedBookCoverV145,
 } from './lib/library.js';
 import { loadAccessibility, saveAccessibility } from './lib/accessibility.js';
 import { isScannerBook, coverContext, pickLocalTheme, requestAiCoverTheme, renderAICover, imageBlobToThumbnail, extractOriginalCover } from './lib/libraryCoverEngine.js';
@@ -74,6 +75,10 @@ import ScannerArchive from './components/ScannerArchive.jsx';
 import { isGenericTitle, sanitizeTitle, suggestDocumentTitle } from './lib/smartTitles.js';
 import './v11.css';
 import './scanner-storage.css';
+import './lab145.css';
+import ScannerCropV145 from './components/ScannerCropV145.jsx';
+import {visibleSensorRectV145} from './lib/scannerGeometryV145.js';
+import {bookCoverV145} from './lib/sharedCoverV145.js';
 
 function countParagraphs(chapters = []) {
   return chapters.reduce((total, chapter) => total + (chapter.paragraphs?.length || 0), 0);
@@ -201,6 +206,12 @@ export default function AppV14() {
   const [accessibility, setAccessibility] = useState(() => loadAccessibility('default'));
 
   const [cameraOpen, setCameraOpen] = useState(false);
+  const [cropFile145,setCropFile145]=useState(null);
+  const [lens145,setLens145]=useState({min:1,max:1,value:1});
+  const [wide145,setWide145]=useState(null);
+  const normalCamera145=useRef(null);
+  const openBookLock145=useRef(false);
+  const [openingBook145,setOpeningBook145]=useState('');
   const [cameraReady, setCameraReady] = useState(false);
   const [cameraCapturing, setCameraCapturing] = useState(false);
   const [cameraFlash, setCameraFlash] = useState(false);
@@ -686,6 +697,7 @@ export default function AppV14() {
       throw new Error('La copertina generata non è una vera immagine JPEG.');
     const current=await getLibraryBook(id);
     if(!current || isScannerBook(current))throw new Error('Libro non disponibile.');
+    await setSharedBookCoverV145(id,preview.src);
     await updateLibraryMetadata(id,{
       coverAI:preview.src,coverCustom:preview.src,
       coverStatus:'ready',coverOrigin:'ai-image',
@@ -720,6 +732,7 @@ export default function AppV14() {
     onStage('saving');
     const current=await getLibraryBook(id);
     if(!current||isScannerBook(current))throw new Error('Libro non più disponibile.');
+    await setSharedBookCoverV145(id,result.src);
     await updateLibraryMetadata(id,{
       coverCustom:result.src,coverStatus:'ready',
       coverOrigin:result.kind==='original'?'online-catalog':'online-thematic',
@@ -742,6 +755,7 @@ export default function AppV14() {
     const image=await imageBlobToThumbnail(file);
     const record=await getLibraryBook(id);
     if(!record || isScannerBook(record))throw new Error('Questa copertina non può essere cambiata.');
+    await setSharedBookCoverV145(id,image);
     await updateLibraryMetadata(id,{coverCustom:image,coverOrigin:'custom',coverStatus:'ready'});
     await refreshLibrary();
     setStatus('Copertina personale salvata · PDF originale invariato');
@@ -750,6 +764,7 @@ export default function AppV14() {
   async function resetLibraryCover(id) {
     const record=await getLibraryBook(id);
     if(!record?.coverOriginal)return false;
+    await setSharedBookCoverV145(id,record.coverOriginal);
     await updateLibraryMetadata(id,{coverCustom:null,coverOrigin:'original',coverStatus:'ready'});
     await refreshLibrary();
     return true;
@@ -912,10 +927,15 @@ export default function AppV14() {
   }
 
   async function openLibraryItem(id, { original = false, openReader = false } = {}) {
-    if (libraryBusy || generating || importing) return;
+    if(openBookLock145.current)return;
+    if(generating&&id===libraryId&&!original){navigateTo('studio');return;}
+    if(libraryBusy||generating||importing){setError('Operazione in corso. Completa o interrompi il lavoro attuale prima di aprire un altro libro.');return;}
+    openBookLock145.current=true;
+    setOpeningBook145(libraryItems.find(b=>b.id===id)?.fileName||'Libro');
     setLibraryBusy(true);
     setError('');
     try {
+      await new Promise(resolve=>requestAnimationFrame(()=>setTimeout(resolve,0)));
       const record = await getLibraryBook(id);
       if (!record) throw new Error('Libro non disponibile.');
       if (original) {
@@ -967,6 +987,8 @@ export default function AppV14() {
     } catch (err) {
       setError(err.message || 'Impossibile aprire il libro.');
     } finally {
+      openBookLock145.current=false;
+      setOpeningBook145('');
       setLibraryBusy(false);
     }
   }
@@ -2033,6 +2055,39 @@ export default function AppV14() {
     setCameraReady(false);
     setCameraCapturing(false);
     setCameraOpen(false);
+    setCropFile145(null);
+  }
+  async function readLens145(stream){
+    const track=stream.getVideoTracks()[0],caps=track?.getCapabilities?.()||{},settings=track?.getSettings?.()||{};
+    const min=Number(caps.zoom?.min)||1,max=Number(caps.zoom?.max)||1;
+    setLens145({min,max,value:Number(settings.zoom)||1});
+    if(!normalCamera145.current)normalCamera145.current=settings.deviceId||null;
+    try{
+      const devices=await navigator.mediaDevices.enumerateDevices();
+      const wide=devices.find(d=>d.kind==='videoinput'&&/ultra.?wide|ultra.?grandangol|ultrawide/i.test(d.label)&&!/front|anteriore/i.test(d.label));
+      setWide145(wide?.deviceId||null);
+    }catch{setWide145(null);}
+  }
+  async function zoomCamera145(value){
+    const track=streamRef.current?.getVideoTracks()[0];
+    try{
+      if(value<1&&lens145.min>=1&&wide145){await switchCamera145(wide145);return;}
+      if(value===1&&wide145&&track?.getSettings?.().deviceId===wide145&&normalCamera145.current&&normalCamera145.current!==wide145){await switchCamera145(normalCamera145.current);return;}
+      if(!track||value<lens145.min||value>lens145.max)return;
+      await track.applyConstraints({advanced:[{zoom:value}]});
+      const actual=Number(track.getSettings().zoom);
+      setLens145(old=>({...old,value:Number.isFinite(actual)?actual:old.value}));
+    }catch(e){setError('Zoom non disponibile: '+e.message);}
+  }
+  async function switchCamera145(deviceId){
+    setCameraReady(false);
+    streamRef.current?.getTracks().forEach(t=>t.stop());
+    try{
+      const stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{deviceId:{exact:deviceId},width:{ideal:1920},height:{ideal:1440}}});
+      if(!videoRef.current){stream.getTracks().forEach(t=>t.stop());return;}
+      streamRef.current=stream;videoRef.current.srcObject=stream;await videoRef.current.play();
+      await readLens145(stream);
+    }catch(e){stopCamera();setError('Obiettivo non accessibile. Riapri lo scanner per usare la fotocamera normale.');}
   }
 
   async function openScanner() {
@@ -2049,7 +2104,9 @@ export default function AppV14() {
         video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1440 } },
       });
       streamRef.current = stream;
+      normalCamera145.current=null;
       setCameraOpen(true);
+      void readLens145(stream);
       setStatus(`Scanner pronto · prossima pagina ${scanPages.length + 1}`);
     } catch {
       setStatus('Apro la fotocamera del dispositivo…');
@@ -2183,9 +2240,10 @@ export default function AppV14() {
     setCameraCapturing(true);
     try {
       const canvas = document.createElement('canvas');
-      canvas.width = video.videoWidth;
-      canvas.height = video.videoHeight;
-      canvas.getContext('2d', { alpha: false }).drawImage(video, 0, 0, canvas.width, canvas.height);
+      const bounds=video.getBoundingClientRect();
+      const rect=visibleSensorRectV145(video.videoWidth,video.videoHeight,bounds.width,bounds.height);
+      canvas.width=Math.round(rect.w);canvas.height=Math.round(rect.h);
+      canvas.getContext('2d',{alpha:false}).drawImage(video,rect.x,rect.y,rect.w,rect.h,0,0,canvas.width,canvas.height);
       // Feedback fotografico immediato: fotogramma acquisito prima dell'OCR.
       setCameraFlash(true);
       clearTimeout(cameraFlashTimerRef.current);
@@ -2198,8 +2256,8 @@ export default function AppV14() {
       const file = new File([blob], scanFileName(), { type: 'image/jpeg' });
       canvas.width = 1;
       canvas.height = 1;
-      await addScanPage(file, { precompressed: true });
-      // Lo scanner resta aperto e pronto per la fotografia successiva.
+      setCropFile145(file);
+      // OCR starts only after the user confirms the selected quadrilateral.
     } catch (err) {
       setError(err.message || 'Errore durante lo scatto.');
     } finally {
@@ -2209,7 +2267,7 @@ export default function AppV14() {
 
   async function handleCameraFallback(event) {
     const file = event.target.files?.[0];
-    if (file) await addScanPage(file);
+    if (file) setCropFile145(file);
     event.target.value = '';
   }
 
@@ -2653,6 +2711,7 @@ export default function AppV14() {
       {activeScreen === 'studio' && (
         <StudioScreen
           studyBook={precisionBook} fileName={fileName} onRenameBook={renameCurrentBook}
+          sharedCover={bookCoverV145(libraryItems.find(item=>item.id===libraryId))}
           reduction={reduction} onReductionChange={changeReduction} reductionMeta={precisionBook?.precisionEdition}
           isOriginalOnly={!studyBook && Boolean(originalRecord?.id === libraryId && sourceFile)}
           sourceData={documentData} generating={generating} onPrepareOriginal={prepareOriginalForStudy}
@@ -2692,17 +2751,24 @@ export default function AppV14() {
       <BottomNav active={activeScreen === 'settings' || activeScreen === 'scans' ? 'home' : activeScreen} onChange={screen => { if (screen === 'library') setLibraryInitialView('all'); navigateTo(screen); }} />
       <input ref={cameraFileInputRef} className="camera-fallback-input" type="file" accept="image/*" capture="environment" onChange={handleCameraFallback} />
 
+      {openingBook145&&<div className="sb-opening145" role="status">Apertura di {openingBook145}…</div>}
       {cameraOpen && (
-        <div className="camera-overlay" role="dialog" aria-modal="true" aria-label="Scanner pagina">
+        <div className="camera-overlay sb-camera145" role="dialog" aria-modal="true" aria-label="Scanner pagina">
           <div className="camera-sheet">
             <div className="camera-header"><div><span className="eyebrow">SCANNER · PAGINA {scanPages.length + 1}</span><h2>Fotografa la pagina</h2></div><button type="button" className="camera-close" onClick={stopCamera}>×</button></div>
-            <div className="camera-stage"><video ref={videoRef} playsInline muted onLoadedMetadata={() => setCameraReady(true)} /><div className="scan-frame" aria-hidden="true" /><div className={cameraFlash ? 'sb-camera-shutter active' : 'sb-camera-shutter'} aria-hidden="true"/></div>
+            <div className="camera-stage"><video ref={videoRef} playsInline muted onLoadedMetadata={() => setCameraReady(true)} /><div className={cameraFlash ? 'sb-camera-shutter active' : 'sb-camera-shutter'} aria-hidden="true"/></div>
             {cameraFeedback && <div role="status" className="sb-camera-captured">{cameraFeedback}</div>}
-            <p className="camera-help">Scatta più pagine di seguito: l’OCR procede mentre fotografi. Le immagini rimangono nell’archivio Scannerizzati.</p>
+            <div className="sb-lenses145">
+              {(lens145.min<1||wide145)&&<button type="button" onClick={()=>void zoomCamera145(lens145.min<1?lens145.min:0.5)}>Grandangolo</button>}
+              <button type="button" onClick={()=>void zoomCamera145(1)} aria-pressed={lens145.value===1}>1×</button>
+              {lens145.max>1&&<input type="range" aria-label="Zoom fotocamera" min={Math.max(1,lens145.min)} max={lens145.max} step="0.1" value={Math.max(1,lens145.value)} onChange={e=>void zoomCamera145(Number(e.target.value))}/>}
+            </div>
             <div className="camera-actions"><button type="button" className="secondary-button" onClick={stopCamera}>Fine foto</button><button type="button" className="capture-button" onClick={capturePhoto} disabled={!cameraReady || cameraCapturing}>{cameraCapturing ? 'Acquisizione…' : 'Scatta pagina'}</button></div>
           </div>
         </div>
       )}
+
+      {cropFile145&&<ScannerCropV145 file={cropFile145} onCancel={()=>setCropFile145(null)} onConfirm={async file=>{await addScanPage(file,{precompressed:true});setCropFile145(null);}}/>}
 
       {studyModeOpen && precisionBook && (
         isExplainedBookV122(studyBook) && studyEntryMode==='reader'
