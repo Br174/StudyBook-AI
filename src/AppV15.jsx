@@ -2759,6 +2759,7 @@ export default function AppV14() {
             <div className="camera-stage"><video ref={videoRef} playsInline muted onLoadedMetadata={() => setCameraReady(true)} /><div className={cameraFlash ? 'sb-camera-shutter active' : 'sb-camera-shutter'} aria-hidden="true"/></div>
             {cameraFeedback && <div role="status" className="sb-camera-captured">{cameraFeedback}</div>}
             <div className="sb-lenses145">
+              {!(lens145.min<1||wide145)&&<small>Grandangolo non accessibile</small>}
               {(lens145.min<1||wide145)&&<button type="button" onClick={()=>void zoomCamera145(lens145.min<1?lens145.min:0.5)}>Grandangolo</button>}
               <button type="button" onClick={()=>void zoomCamera145(1)} aria-pressed={lens145.value===1}>1×</button>
               {lens145.max>1&&<input type="range" aria-label="Zoom fotocamera" min={Math.max(1,lens145.min)} max={lens145.max} step="0.1" value={Math.max(1,lens145.value)} onChange={e=>void zoomCamera145(Number(e.target.value))}/>}
@@ -2768,7 +2769,7 @@ export default function AppV14() {
         </div>
       )}
 
-      {cropFile145&&<ScannerCropV145 file={cropFile145} onCancel={()=>setCropFile145(null)} onConfirm={async file=>{await addScanPage(file,{precompressed:true});setCropFile145(null);}}/>}
+      {cropFile145&&<ScannerCropV145 file={cropFile145} onCancel={()=>setCropFile145(null)} onConfirm={async file=>{if(!await addScanPage(file,{precompressed:true}))throw Error('Foto non salvata. Riprova senza perdere il ritaglio.');setCropFile145(null);}}/>}
 
       {studyModeOpen && precisionBook && (
         isExplainedBookV122(studyBook) && studyEntryMode==='reader'
