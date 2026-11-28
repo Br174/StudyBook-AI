@@ -2,6 +2,9 @@ import {bookCoverV145} from '../lib/sharedCoverV145.js';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ACCESSIBILITY_PRESETS, readerCssVariables } from '../lib/accessibility.js';
 import { StudyIcon } from './StudyUiIcons.jsx';
+import {VoiceButtonV151,VoiceWordsV151,useReadingVoiceV151,toggleVoiceV151} from './ReadingVoiceV151.jsx';
+import {originalVoicePagesV151} from '../lib/readingVoicePolicyV151.js';
+import {leaveBookVoiceV151} from '../lib/bookSpeechV151.js';
 import RenameTitleDialog from './RenameTitleDialog.jsx';
 import ScannerArchive from './ScannerArchive.jsx';
 import SimplePagesLibraryV50 from './SimplePagesLibraryV50.jsx';
@@ -909,6 +912,11 @@ export function SettingsScreen({ settings, onSettingsChange, profiles, activePro
       </article>
 
       <article className="sb-settings-card">
+        <h2>Lettura vocale</h2>
+        <div className="sb-settings-card-title"><div><strong>Audio in background</strong><p>Continua anche fuori dall’app e a schermo spento.</p></div><label className="sb-switch"><input aria-label="Audio in background" type="checkbox" checked={settings.voiceBackground===true} onChange={e=>setRoot({voiceBackground:e.target.checked})}/><span/></label></div>
+        <div className="sb-settings-card-title"><div><strong>Lettura continuativa</strong><p>Continua sulle pagine successive della stessa versione.</p></div><label className="sb-switch"><input aria-label="Lettura continuativa" type="checkbox" checked={settings.voiceContinuous===true} onChange={e=>setRoot({voiceContinuous:e.target.checked})}/><span/></label></div>
+      </article>
+      <article className="sb-settings-card">
         <h2>Profili</h2>
         <div className="sb-profile-row">
           {profiles.map((profile) => <button key={profile.id} className={profile.id === activeProfileId ? 'active' : ''} onClick={() => onProfileChange(profile.id)}>{profile.name}</button>)}
@@ -936,10 +944,21 @@ function OriginalInlineReader({ record, accessibility, onClose, onOpenNative }) 
   const chapters = record?.sourceData?.chapters || [];
   const currentIndex = Math.min(chapterIndex, Math.max(0, chapters.length - 1));
   const chapter = chapters[currentIndex];
+  const originalPages=useMemo(()=>originalVoicePagesV151(record),[record]);
+  const [pageIndex,setPageIndex]=useState(0),[offset,setOffset]=useState(-1);
+  const owner='original:'+record?.id,voice=useReadingVoiceV151(owner);
+  const originalPage=originalPages[Math.min(pageIndex,Math.max(0,originalPages.length-1))];
+  useEffect(()=>{if(voice.playing&&voice.owner===owner&&voice.mode==='original'){const next=originalPages.findIndex(p=>p.label===voice.label);if(next>=0){setPageIndex(next);setOffset(-1);}}},[voice.label,voice.playing,voice.owner,owner,originalPages]);
+  function movePage(next){leaveBookVoiceV151(owner);setPageIndex(next);setOffset(-1);}
   return (
     <article className="sb-original-reading" style={readerCssVariables(accessibility)} aria-label="Lettura del libro originale">
       <h2>Leggi il libro originale</h2>
-      {chapters.length ? <>
+      {originalPages.length ? <>
+        <div className="sb-voice-heading151"><h2>Pagina {originalPage.label}</h2><VoiceButtonV151 playing={voice.playing&&voice.owner===owner} disabled={!originalPage.text.trim()} onClick={()=>toggleVoiceV151({state:voice,owner,mode:'original',items:originalPages,label:originalPage.label,offset,settings:accessibility,title:record?.fileName})}/></div>
+        <div className="sb-original-chapter-nav"><button type="button" disabled={pageIndex===0} onClick={()=>movePage(pageIndex-1)}>← Precedente</button><select aria-label="Pagina originale" value={pageIndex} onChange={e=>movePage(Number(e.target.value))}>{originalPages.map((p,i)=><option key={i} value={i}>Pagina {p.label}</option>)}</select><button type="button" disabled={pageIndex>=originalPages.length-1} onClick={()=>movePage(pageIndex+1)}>Successivo →</button></div>
+        {originalPage.text.trim()?<p style={{whiteSpace:'pre-wrap'}}><VoiceWordsV151 text={originalPage.text} selected={offset} onSelect={setOffset}/></p>:<p>Testo originale non disponibile per questa pagina.</p>}
+        {voice.owner===owner&&voice.error&&<p role="alert">{voice.error}</p>}
+      </>:chapters.length ? <>
         <div className="sb-original-chapter-control">
           <label htmlFor="sb-original-chapter-inline">Capitolo originale</label>
           <select id="sb-original-chapter-inline" value={currentIndex} onChange={event => setChapterIndex(Number(event.target.value))}>

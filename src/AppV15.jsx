@@ -2851,7 +2851,7 @@ export default function AppV14() {
       {independent146&&<IndependentBookV146 key={independent146.record.id+':'+independent146.original} record={independent146.record} original={independent146.original} initialReader={independent146.openReader} cover={bookCoverV145(libraryItems.find(item=>item.id===independent146.record.id))} scannedPhoto={independent146.record.sourceData?.sourceFormat==='scan'?(archivedScans.find(p=>independent146.record.sourceData.scanArchivePhotoIds?.includes(p.id))?.blob||null):null} accessibility={accessibility} processingLabel={fileName||'Elaborazione'} processingPercent={progressPercent} queueCount={queueCount146} queueNotice={queueNotice146} onQueue={queueBook146} onRename={renameLibraryBook} onReformulated={()=>void refreshReworkCatalog()} onClose={()=>setIndependent146(null)} onHome={goHome} onLibrary={()=>{setIndependent146(null);setLibraryInitialView('all');navigateTo('library')}} onProcessing={()=>{setIndependent146(null);navigateTo('studio')}}/>}
       {!independent146&&studyModeOpen && precisionBook && (
         isExplainedBookV122(studyBook) && studyEntryMode==='reader'
-          ? <ExplainedReaderV122 book={precisionBook} bookId={libraryId}
+          ? <ExplainedReaderV122 accessibility={accessibility} book={precisionBook} bookId={libraryId}
               bookTitle={fileName} chapterIndex={selectedChapter}
               onStudy={()=>setStudyEntryMode('study')}
               onReformulated={()=>void refreshReworkCatalog()}

@@ -2,7 +2,7 @@
 // length-only final check. All other generation and learning flows remain unchanged.
 import {apiEndpoint} from './apiEndpoint.js';
 import {originalExplainedPagesV122} from './explainedPolicyV122.js';
-import {EXPLAINED_POLICY_V126,auditComprehensionV126,auditExplainedPageV126,studyUnitsV126} from './explainedStagesV126.js';
+import {EXPLAINED_POLICY_V126,auditExplainedPageV126,studyUnitsV126} from './explainedStagesV126.js';
 
 export const RIFORMULA_LENGTH_AUDIT_V132='lab132-single-page-length-only-v1';
 const TARGET_REDUCTION_V132=50;
@@ -17,11 +17,10 @@ export function checkedOriginalPageV132(book,pageNumber){
   throw Error('Questa versione non supporta ancora la riformulazione della pagina.');
  if(edition.sourceFingerprint!==book?.canonicalBookMap?.originalFingerprint)
   throw Error('La versione elaborata non corrisponde più alla fonte originale: nessuna riformulazione avviata.');
- // Existing Worker protocol requires this already available map; no new AI read.
- const map=edition.comprehensionV126?.pages?.[source.physicalPage-1];
- if(!map||!auditComprehensionV126(source,map).ready)
-  throw Error('La pagina originale non ha ancora i dati tecnici necessari alla riformulazione.');
- return {source,map};
+ // The dedicated v2 Worker accepts original segments, not the retired comprehension map.
+ // Source identity and readable original segments remain mandatory.
+ if(source.sourceUnavailableV143)throw Error('Testo originale non disponibile per questa pagina.');
+ return {source,map:edition.comprehensionV126?.pages?.[source.physicalPage-1]||null};
 }
 
 export function auditRiformulaLengthV132(source,answer){

@@ -1,22 +1,26 @@
 import React,{useEffect,useMemo,useRef,useState} from 'react';
 import {composeExplainedSheetsV122} from '../lib/explainedLayoutV122.js';
 import {explainStudyPageOnDemandV49} from '../lib/pageSimpleV49.js';
-import {readSimplePageV50,saveSimplePageV50} from '../lib/simplePagesStoreV50.js';
+import {readSimplePageV50,saveSimplePageV50,listSimplePagesV50} from '../lib/simplePagesStoreV50.js';
 import {mergePageGlossaryV150,needsGlossaryV150} from '../lib/glossaryRecoveryV150.js';
 import {glossaryCacheKeyV140,readLegacyGlossaryV140,
  saveLegacyGlossaryV140,requestLegacyGlossaryV140} from '../lib/legacyGlossaryV140.js';
 import {requestPageReformulationV132,applyApprovedReformulationsV132} from '../lib/pageReformulationV132.js';
 import {readReformulationsV132,acceptReformulationV132} from '../lib/reformulationsStoreV132.js';
 import './ExplainedReaderV122.css';
+import {VoiceButtonV151,VoiceWordsV151,useReadingVoiceV151,toggleVoiceV151} from './ReadingVoiceV151.jsx';
+import {leaveBookVoiceV151} from '../lib/bookSpeechV151.js';
 
 import {readingRunsV148,visibleReadingTextV148} from '../lib/readingTypographyV148.js';
-export function RichText({value,glossary=[]}){
- return <>{readingRunsV148(value,glossary).map((run,i)=>run.kind==='plain'?
-  <React.Fragment key={i}>{run.text}</React.Fragment>:
-  <strong key={i} className={run.kind==='term'?'sb-term148':'sb-bold148'}>{run.text}</strong>)}</>;
+export function RichText({value,glossary=[],onWord,base=0,selected=-1}){
+ let position=base;
+ return <>{readingRunsV148(value,glossary).map((run,i)=>{const offset=position;position+=run.text.length;
+ const content=onWord?<VoiceWordsV151 text={run.text} base={offset} selected={selected} onSelect={onWord}/>:run.text;
+ return run.kind==='plain'?<React.Fragment key={i}>{content}</React.Fragment>:<strong key={i} className={run.kind==='term'?'sb-term148':'sb-bold148'}>{content}</strong>;
+ })}</>;
 }
 
-export default function ExplainedReaderV122({book,bookId='',bookTitle='',chapterIndex=0,onClose,onStudy,onReformulated}){
+export default function ExplainedReaderV122({book,bookId='',bookTitle='',chapterIndex=0,onClose,onStudy,onReformulated,accessibility}){
  const [accepted,setAccepted]=useState(null),[candidate,setCandidate]=useState(null);
  const [rewriteBusy,setRewriteBusy]=useState(false),[rewriteError,setRewriteError]=useState('');
  const rewriteRequest=useRef(null);
@@ -38,6 +42,12 @@ export default function ExplainedReaderV122({book,bookId='',bookTitle='',chapter
  const [busy,setBusy]=useState(false);
  const [error,setError]=useState('');
  const activeRequest=useRef(null);
+ const simpleRequests=useRef(new Map());
+ const simpleLabelRef=useRef('');
+ const [voiceOffset,setVoiceOffset]=useState(-1),[simpleOffset,setSimpleOffset]=useState(-1);
+ const [voiceAutoPage,setVoiceAutoPage]=useState(false);
+ const voiceOwner='explained:'+bookId;
+ const voice=useReadingVoiceV151(voiceOwner);
  const scrollRoot=useRef(null);
  const explanationRef=useRef(null);
  useEffect(()=>{
@@ -46,6 +56,28 @@ export default function ExplainedReaderV122({book,bookId='',bookTitle='',chapter
   setIndex(Math.max(0,position));
  },[chapterIndex,book?.canonicalBookMap?.originalFingerprint]);
  const page=pages[Math.min(index,Math.max(0,pages.length-1))];
+ simpleLabelRef.current=String(page?.label||'');
+ const spokenPages=useMemo(()=>pages.map(p=>({label:p.label,text:p.ready?p.rows.filter(r=>['paragraph','chapter-title','section-title'].includes(r.kind)).map(r=>visibleReadingTextV148(r.text)).join('\n'):''})),[pages]);
+ const rowOffsets=useMemo(()=>{let offset=0;return (page?.rows||[]).map(r=>{const n=offset;if(['paragraph','chapter-title','section-title'].includes(r.kind))offset+=visibleReadingTextV148(r.text).length+1;return n;});},[page]);
+ useEffect(()=>{setVoiceOffset(-1);setSimpleOffset(-1);},[page?.label]);
+ useEffect(()=>{
+  if(!voice.playing||voice.owner!==voiceOwner||!voice.label)return;
+  const next=pages.findIndex(p=>String(p.label)===String(voice.label));
+  if(next>=0&&next!==index){setVoiceAutoPage(true);navigatePage(next,true);}
+ },[voice.label,voice.playing,voice.owner]);
+ async function speakPage(mode){
+  if(mode==='simple'){
+   if(!simple?.text||String(simple.label)!==String(page?.label))return;
+   if(voice.playing&&voice.owner===voiceOwner&&voice.mode==='simple'){toggleVoiceV151({state:voice,owner:voiceOwner,mode});return;}
+   const items=(await listSimplePagesV50(bookId)).map(p=>({label:p.label,text:visibleReadingTextV148(p.text)}));
+   // The current displayed record is authoritative, even if IndexedDB read is delayed.
+   const here=items.findIndex(p=>String(p.label)===String(page.label));
+   const current={label:page.label,text:visibleReadingTextV148(simple.text)};
+   if(here>=0)items[here]=current;else items.push(current);
+   items.sort((a,b)=>String(a.label).localeCompare(String(b.label),'it',{numeric:true}));
+   toggleVoiceV151({state:voice,owner:voiceOwner,mode,items,label:page.label,offset:simpleOffset,settings:accessibility,title:bookTitle});
+  }else toggleVoiceV151({state:voice,owner:voiceOwner,mode,items:spokenPages,label:page.label,offset:voiceOffset,settings:accessibility,title:bookTitle});
+ }
  const [glossaryRetry,setGlossaryRetry]=useState(0);
  const [manualGlossary,setManualGlossary]=useState(null);
  const [glossaryBusy,setGlossaryBusy]=useState(false);
@@ -77,6 +109,7 @@ export default function ExplainedReaderV122({book,bookId='',bookTitle='',chapter
     if(saved)setManualGlossary(saved);
     const merged=mergePageGlossaryV150(explainedFullText,automaticGlossary,saved?.glossary);
     if(!needsGlossaryV150(explainedFullText,merged))return;
+    if(voiceAutoPage)return; // continuous speech itself never requests Gemini
     // A successful empty/partial response is cached, not retried on every visit.
     if(saved?.autoAttemptedV150===true&&glossaryRetry===0)return;
     setGlossaryBusy(true);
@@ -93,23 +126,24 @@ export default function ExplainedReaderV122({book,bookId='',bookTitle='',chapter
    }
   })();
   return ()=>{live=false;controller.abort();if(glossaryRequest.current===controller)glossaryRequest.current=null;};
- },[glossaryKey,canRecover,originalText,explainedFullText,automaticGlossary,glossaryRetry]);
+ },[glossaryKey,canRecover,originalText,explainedFullText,automaticGlossary,glossaryRetry,voiceAutoPage]);
  function defineLegacyTerms(){if(canRecover&&!glossaryBusy)setGlossaryRetry(n=>n+1);}
  useEffect(()=>{
   let active=true;
-  setSimple(null);setError('');
+  setSimple(null);setError('');setBusy(simpleRequests.current.has(String(page?.label||'')));
   if(bookId&&page?.label)readSimplePageV50(bookId,page.label).then(x=>{
-   if(active)setSimple(x);
+   if(active)setSimple(old=>old?.label===page.label?old:x);
   }).catch(()=>{});
   return ()=>{active=false;};
  },[bookId,page?.label]);
  useEffect(()=>()=>{
+  for(const c of simpleRequests.current.values())c.abort();simpleRequests.current.clear();
   activeRequest.current?.abort();
   rewriteRequest.current?.abort();
   glossaryRequest.current?.abort();
  },[]);
  async function rewritePage(){
-  if(!page?.ready||!bookId||rewriteBusy||busy)return;
+  if(!page?.ready||!bookId||rewriteBusy)return;
   rewriteRequest.current?.abort();
   const controller=new AbortController();
   rewriteRequest.current=controller;setRewriteBusy(true);setRewriteError('');
@@ -138,43 +172,43 @@ export default function ExplainedReaderV122({book,bookId='',bookTitle='',chapter
   }catch(e){setRewriteError(e.message||'Salvataggio non riuscito.');}
   finally{setRewriteBusy(false);}
  }
- function navigatePage(next){
+ function navigatePage(next,automatic=false){
   const value=Number(next);
   if(!Number.isInteger(value)||value<0||value>=pages.length||value===index)return;
-  activeRequest.current?.abort();
-  activeRequest.current=null;
+  if(!automatic){setVoiceAutoPage(false);leaveBookVoiceV151(voiceOwner);}
   rewriteRequest.current?.abort();rewriteRequest.current=null;
   if(pages[value]?.sourcePage!==page?.sourcePage){
    glossaryRequest.current?.abort();glossaryRequest.current=null;
    setGlossaryBusy(false);setGlossaryError('');setManualGlossary(null);setGlossaryRetry(0);
   }
   setRewriteBusy(false);setCandidate(null);setRewriteError('');
-  setBusy(false);setError('');rewriteVariant.current=0;
+  setBusy(simpleRequests.current.has(String(pages[value]?.label||'')));setError('');rewriteVariant.current=0;
   setIndex(value);
   scrollRoot.current?.scrollTo?.({top:0,behavior:'instant'});
  }
  async function explainAgain(){
-  if(!page||busy)return;
-  activeRequest.current?.abort();
+  if(!page?.ready||!bookId)return;
+  const label=String(page.label);
+  if(simpleRequests.current.has(label))return;
   const controller=new AbortController();
-  activeRequest.current=controller;setBusy(true);setError('');
+  simpleRequests.current.set(label,controller);setBusy(true);setError('');
+  const timer=setTimeout(()=>controller.abort(),120000);
   try{
    const blocks=page.rows.filter(x=>['paragraph','chapter-title','section-title'].includes(x.kind))
     .map(x=>({kind:x.kind,text:x.text,editionPending:false}));
-   if(!blocks.length||!page.ready)throw Error('Questa pagina non è ancora verificata.');
+   if(!blocks.length)throw Error('Questa pagina non è ancora verificata.');
    const result=await explainStudyPageOnDemandV49({
-    kind:'text',label:page.label,sourcePage:page.sourcePage,blocks
+    kind:'text',label,sourcePage:page.sourcePage,blocks
    },{bookTitle,signal:controller.signal});
-   const saved=await saveSimplePageV50({bookId,label:page.label,text:result.text,
-    bookTitle,incompleteSource:false});
-   if(!controller.signal.aborted){
-    setSimple(saved);
-    requestAnimationFrame(()=>explanationRef.current?.scrollIntoView?.({
-     behavior:'smooth',block:'start'
-    }));
-   }
-  }catch(e){if(!controller.signal.aborted)setError(e?.message||'Spiegazione non disponibile.');}
-  finally{if(activeRequest.current===controller){activeRequest.current=null;setBusy(false);}}
+   if(controller.signal.aborted)return;
+   const saved=await saveSimplePageV50({bookId,label,text:result.text,bookTitle,incompleteSource:false});
+   if(!controller.signal.aborted&&simpleLabelRef.current===label)setSimple(saved);
+  }catch(e){if(simpleLabelRef.current===label)setError(controller.signal.aborted?'Richiesta interrotta. Riprova.':e?.message||'Spiegazione non disponibile.');}
+  finally{
+   clearTimeout(timer);
+   if(simpleRequests.current.get(label)===controller)simpleRequests.current.delete(label);
+   if(simpleLabelRef.current===label)setBusy(false);
+  }
  }
  if(!page)return <p role="status">La mappa delle pagine non è disponibile.</p>;
  const showGlossarySidebar=glossary.length>0||Boolean(page.ready&&bookId);
@@ -209,15 +243,16 @@ export default function ExplainedReaderV122({book,bookId='',bookTitle='',chapter
   <article className="sb-explained-sheet" aria-label={'Pagina '+page.label}>
    <header className="sb-explained-pagehead sb-rewrite-head">
     <span>Libro spiegato · Pagina {page.label}</span>
-    <button type="button" disabled={!page.ready||!bookId||rewriteBusy||busy}
+    <div className="sb-voice-actions151"><button type="button" disabled={!page.ready||!bookId||rewriteBusy}
      onClick={()=>void rewritePage()}>{rewriteBusy?'Riformulo…':'Riformula'}</button>
+     <VoiceButtonV151 playing={voice.playing&&voice.owner===voiceOwner&&voice.mode==='explained'} disabled={!page.ready} onClick={()=>void speakPage('explained')}/></div>
    </header>
    <div className={'sb-explained-grid'+(showGlossarySidebar?'':' sb-explained-no-glossary')}>
     <div className="sb-explained-body">
      {page.rows.map((r,i)=><div key={page.label+'-'+i} className="sb-explained-paragraph">
-      {r.kind==='chapter-title'?<h2>{visibleReadingTextV148(r.text)}</h2>:
-       r.kind==='section-title'?<h3>{visibleReadingTextV148(r.text)}</h3>:
-       <p><RichText value={r.text} glossary={glossary}/></p>}
+      {r.kind==='chapter-title'?<h2><VoiceWordsV151 text={visibleReadingTextV148(r.text)} base={rowOffsets[i]} selected={voiceOffset} onSelect={setVoiceOffset}/></h2>:
+       r.kind==='section-title'?<h3><VoiceWordsV151 text={visibleReadingTextV148(r.text)} base={rowOffsets[i]} selected={voiceOffset} onSelect={setVoiceOffset}/></h3>:
+       <p><RichText value={r.text} glossary={glossary} base={rowOffsets[i]} selected={voiceOffset} onWord={r.kind==='paragraph'?setVoiceOffset:undefined}/></p>}
      </div>)}
     </div>
     {showGlossarySidebar&&<aside className="sb-explained-sidebar"
@@ -261,11 +296,12 @@ export default function ExplainedReaderV122({book,bookId='',bookTitle='',chapter
      </div>
     </>}
    </section>}
+  {voice.owner===voiceOwner&&voice.error&&<p role="alert">{voice.error}</p>}
   <div className="sb-explained-extra" ref={explanationRef}>
    {error&&<p role="alert" className="sb-explained-notice">{error}</p>}
    {simple?.text&&<article aria-label={'Ulteriore spiegazione pagina '+page.label}>
-    <strong>In parole semplici · Pagina {page.label}</strong>
-    <p style={{whiteSpace:'pre-wrap'}}><RichText value={simple.text} glossary={glossary}/></p>
+    <div className="sb-voice-heading151"><strong>In parole semplici · Pagina {page.label}</strong><VoiceButtonV151 playing={voice.playing&&voice.owner===voiceOwner&&voice.mode==='simple'} onClick={()=>void speakPage('simple')}/></div>
+    <p style={{whiteSpace:'pre-wrap'}}><RichText value={simple.text} glossary={glossary} selected={simpleOffset} onWord={setSimpleOffset}/></p>
    </article>}
   </div>
  </section>;

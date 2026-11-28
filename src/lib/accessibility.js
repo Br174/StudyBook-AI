@@ -20,6 +20,8 @@ export const DEFAULT_ACCESSIBILITY = {
   enabled: false,
   quickPreset: 'dyslexia',
   advancedEnabled: false,
+  voiceBackground: false,
+  voiceContinuous: false,
   phone: { ...ACCESSIBILITY_PRESETS.standard.phone },
   print: { ...ACCESSIBILITY_PRESETS.standard.print },
 };

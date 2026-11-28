@@ -187,3 +187,12 @@
 .sb-explained-reader .sb-explained-definition>strong,
 .sb-explained-reader .sb-bold148{color:#202124;font-weight:800}
 .sb-explained-reader .sb-explained-definition>p{color:#202124;font-weight:400}
+
+/* LAB151 — compact speaker buttons and non-editable word selection */
+.sb-voice-actions151,.sb-voice-heading151{display:flex;align-items:center;gap:6px;min-width:0;justify-content:space-between;flex-wrap:wrap}
+.sb-voice-actions151{flex-wrap:nowrap}
+.sb-voice151{display:inline-flex;align-items:center;justify-content:center;min-width:40px;min-height:40px;padding:6px;border:1px solid #b7d4ef;border-radius:10px;background:#e8f3ff;color:#1767ab;flex-shrink:0;cursor:pointer}
+.sb-voice151:disabled{opacity:.5}
+.sb-voice-heading151>strong{color:#1767ab;flex:1;min-width:0}
+.sb-voice-word151{cursor:pointer;overflow-wrap:anywhere}
+.sb-voice-selected151{background:#cbe4fa;border-radius:3px;color:inherit}

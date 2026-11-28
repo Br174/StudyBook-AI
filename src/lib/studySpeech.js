@@ -6,6 +6,8 @@ import { TextToSpeech } from '@capacitor-community/text-to-speech';
 const LANGUAGE = 'it-IT';
 const MAX_CHARS = 540;
 let generation = 0;
+let stopBookSpeechV151=null;
+export function registerBookSpeechStopV151(fn){stopBookSpeechV151=fn;}
 
 export function speechChunks(value, max = MAX_CHARS) {
   const text = String(value || '').replace(/\s+/g, ' ').trim();
@@ -25,8 +27,9 @@ export function speechChunks(value, max = MAX_CHARS) {
   return parts.filter(Boolean);
 }
 
-export async function stopStudySpeech() {
+export async function stopStudySpeech({skipBook=false}={}) {
   generation += 1;
+  if(!skipBook&&stopBookSpeechV151)await stopBookSpeechV151();
   try {
     if (Capacitor.isNativePlatform()) await TextToSpeech.stop();
     else if (typeof window !== 'undefined') window.speechSynthesis?.cancel();
@@ -50,7 +53,8 @@ function speakWeb(text) {
   });
 }
 
-export async function speakStudyText(text, { onStart, onEnd, onError } = {}) {
+export async function speakStudyText(text, { onStart, onEnd, onError,skipBook=false } = {}) {
+  if(!skipBook&&stopBookSpeechV151)await stopBookSpeechV151();
   const parts = speechChunks(text);
   if (!parts.length) {
     onError?.('Non c’è testo da leggere.');
