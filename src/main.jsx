@@ -11,6 +11,7 @@ import './styles.css';
 import './library.css';
 import './pwaInstall.css';
 import './studyContinuous.css';
+import './lab147.css';
 
 const postHogConfig = getPostHogConfig(import.meta.env);
 const nativeApp = Capacitor.isNativePlatform();
