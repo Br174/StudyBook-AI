@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { detectChaptersFromPages, readSourceFile } from './lib/documentParserV11.js';
 import {ensureEpubLogicalPagesV142} from './lib/epubLogicalPagesV142.js';
 import {buildEpubStudyShellV142} from './lib/epubStudyShellV142.js';
+import {preparePdfStudySourceV143,buildPdfStudyShellV143,samePdfPageMapV143} from './lib/pdfStudyShellV143.js';
 import { buildStudyBook, refineParagraphWithAi, summaryLevels } from './lib/studyEngineV10.js';
 import { markResumeStatePublished } from './lib/resumeStore.js';
 import { exportDocx, exportEpub, exportHtml, exportJson, exportMarkdown, exportOdt, exportPdf, exportRtf, exportTxt, printStudyBook } from './lib/exporters.js';
@@ -1005,6 +1006,7 @@ export default function AppV14() {
     setStatus('Fonte Blindata · verifico la copia PDF originale conservata…');
     try {
       const {record,reviewPages}=await reacquireFromSavedPdf(id,{
+        allowPartialPdfV143:true,
         onProgress(update) {
           if (String(update?.phase||'').startsWith('study-')) {
             const m=update.meta||{};
@@ -1044,6 +1046,12 @@ export default function AppV14() {
     // six-edition reprocessStoredBook() owner. Reuse the identical single-50
     // path as Studio and Home, with the original file and saved checkpoint.
     const currentRecord=await getLibraryBook(id).catch(()=>null);
+    if(currentRecord?.sourceData?.sourceFormat==='pdf'){
+      setLibraryId(id);setFileName(currentRecord.fileName);
+      setDocumentData(currentRecord.sourceData);setSourceFile(currentRecord.originalFile||null);
+      return Boolean(await createStudyBook(currentRecord.sourceData,currentRecord.fileName,
+        {existingLibraryId:id,sourceFileForPdf:currentRecord.originalFile||null}));
+    }
     if(currentRecord?.sourceData?.sourceFormat==='epub'){
       setLibraryId(id);setFileName(currentRecord.fileName);
       setDocumentData(currentRecord.sourceData);
@@ -1339,7 +1347,7 @@ export default function AppV14() {
   }
 
   async function createStudyBook(sourceData, sourceName, { fromScanner = false,
-    existingLibraryId=null,sourceFileForEpub=null,legacyEditionBackup=null } = {}) {
+    existingLibraryId=null,sourceFileForEpub=null,sourceFileForPdf=null,legacyEditionBackup=null } = {}) {
     if (!sourceData || generating) return null;
     let generatedDraft = null;
     setGenerating(true);
@@ -1377,13 +1385,21 @@ export default function AppV14() {
         setStatus('EPUB acquisito · '+canonical.pageCount+
           ' pagine LOGICHE verificate · un unico testo di studio al 50%');
       }
+      if(sourceData.sourceFormat==='pdf'){
+        sourceData=preparePdfStudySourceV143(sourceData);
+        setDocumentData(sourceData);
+        const availability=sourceData.sourceAvailabilityV143;
+        setStatus('PDF acquisito · '+availability.readablePages+' pagine leggibili · '+
+          availability.reservedSourcePages.length+' da riesaminare · unica versione al 50%');
+      }
       // LAB36: prepare the source map locally; the SIX editions below are the only
       // Gemini requests. Avoid paying a second quota/time cost for throwaway summaries.
       // EPUB pages already have trusted text and chapter anchors. Do not
       // re-run the old six-edition paragraph preparation before the new
       // single-pass 50% Gemini engine. Other source formats remain untouched.
       const generated = sourceData.sourceFormat==='epub'?
-        buildEpubStudyShellV142(sourceData):await buildStudyBook(sourceData, {
+        buildEpubStudyShellV142(sourceData):sourceData.sourceFormat==='pdf'?
+        buildPdfStudyShellV143(sourceData):await buildStudyBook(sourceData, {
         level,
         preferAi: false,
         onProgress(done, total, phase, meta) {
@@ -1433,7 +1449,8 @@ export default function AppV14() {
           // Include the CURRENT Library ID too. Opening the ORIGINAL tab
           // of an already processed book sets studyBook=null in the UI, but
           // the verified edition still exists under this exact record ID.
-          pageCount,fileName:sourceName,profileId:activeProfileId
+          pageCount,fileName:sourceName,profileId:activeProfileId,
+          sourceMapMatch:sourceData.sourceFormat==='pdf'?(map=>samePdfPageMapV143(map,result.canonicalBookMap)):null
         }).catch(()=>null);
         const priorEdition=priorMatch?.edition||null;
         const initialSnapshot=priorEdition||{
@@ -1442,8 +1459,8 @@ export default function AppV14() {
           pages:[],originalPages:result.canonicalBookMap.pageCount,
           complete:false,status:'partial',phase:'draft',
           onePassV135:true,
-          localReadV135:{pages:result.canonicalBookMap.pageCount,
-            total:result.canonicalBookMap.pageCount,method:'verified-local-source',
+          localReadV135:{pages:sourceData.sourceAvailabilityV143?.readablePages??result.canonicalBookMap.pageCount,
+            total:result.canonicalBookMap.pageCount,method:sourceData.sourceAvailabilityV143?.reservedSourcePages.length?'partial-local-source':'verified-local-source',
             semanticCertified:false},
           verifiedChunkVariants:0,totalChunkVariants:result.canonicalBookMap.pageCount,
           verifiedChunks:0,draftUnitsSaved:0,checkpointPersistent:true,
@@ -1459,7 +1476,7 @@ export default function AppV14() {
           :'Lettura originale completata localmente · avvio riscrittura al 50% con una sola chiamata Gemini per blocco');
         navigateTo('studio');
         const firstSaved=await persistBook(explained,sourceData,sourceName,existingLibraryId||libraryId,
-          sourceData.sourceFormat==='epub'?sourceFileForEpub||sourceFile:undefined);
+          sourceData.sourceFormat==='pdf'?sourceFileForPdf||undefined:sourceData.sourceFormat==='epub'?sourceFileForEpub||sourceFile:undefined);
         if(!firstSaved){
           setStatus('Originale conservato · impossibile salvare il checkpoint iniziale');
           return explained;
@@ -1504,7 +1521,7 @@ export default function AppV14() {
         setProgress({done:finalSnapshot.verifiedChunkVariants||0,
           total:finalSnapshot.totalChunkVariants||1});
         await persistBook(explained,sourceData,sourceName,savedId,
-          sourceData.sourceFormat==='epub'?sourceFileForEpub||sourceFile:undefined);
+          sourceData.sourceFormat==='pdf'?sourceFileForPdf||undefined:sourceData.sourceFormat==='epub'?sourceFileForEpub||sourceFile:undefined);
         setStatus(finalSnapshot.complete
           ?finalSnapshot.completeWithReservations?
             'Libro spiegato esportabile con '+finalSnapshot.reservedPagesV127.length+
@@ -2469,6 +2486,7 @@ export default function AppV14() {
       if(sourceFingerprint.length>=16&&
          prior?.studyBook?.canonicalBookMap?.originalFingerprint===sourceFingerprint&&
          priorEdition?.sourceFingerprint===sourceFingerprint&&
+         (documentData.sourceFormat!=='pdf'||samePdfPageMapV143(documentData.canonicalBookMap,prior.studyBook.canonicalBookMap))&&
          priorEdition.version===EXPLAINED_POLICY_V126){
         setStudyBook(prior.studyBook);
         setFileName(prior.fileName);
