@@ -9,7 +9,7 @@ import {editableExplainedBookV130} from '../lib/explainedEditableExportV130.js';
 import {exportExplainedPdfV122} from '../lib/exportExplainedPdfV122.js';
 import {exportPdf,exportDocx,exportHtml,exportEpub,exportOdt,exportRtf,exportMarkdown,printStudyBook,exportJson,exportTxt} from '../lib/exporters.js';
 import {deliverBlob} from '../lib/fileDelivery.js';
-export default function IndependentBookV146({record,original,initialReader,cover,scannedPhoto,accessibility,onClose,onHome,onLibrary,onProcessing,onQueue,onRename,onReformulated,processingLabel,processingPercent,queueCount}){
+export default function IndependentBookV146({record,original,initialReader,cover,scannedPhoto,accessibility,onClose,onHome,onLibrary,onProcessing,onQueue,onRename,onReformulated,processingLabel,processingPercent,queueCount,queueNotice}){
  const [mode,setMode]=useState(initialReader&&!original?'reader':null);
  const [originalReading,setOriginalReading]=useState(false);
  const [chapter,setChapter]=useState(0),[title,setTitle]=useState(record.fileName);
@@ -34,6 +34,7 @@ export default function IndependentBookV146({record,original,initialReader,cover
  return <section className="sb-independent146" aria-label="Libro indipendente">
   <header className="sb-independent146-header"><button onClick={onClose}>← Indietro</button><strong>StudyBook AI</strong><button onClick={onLibrary}>Libreria</button></header>
   <button className="sb-job146" onClick={onProcessing}><strong>{processingLabel}</strong><span>{processingPercent}% · {queueCount?queueCount+' in coda':'Vai al lavoro'}</span></button>
+  {queueNotice&&<p role="status" className="sb-job146">{queueNotice}</p>}
   <StudioScreen studyBook={book} fileName={title} sharedCover={cover} scannedPhoto={scannedPhoto} reduction={reduction} reductionMeta={book?.precisionEdition} onReductionChange={changeReduction}
    onRenameBook={async name=>{if(await onRename(record.id,name))setTitle(name)}} isOriginalOnly={original}
    sourceData={record.sourceData} generating={false} status="Libro salvato · lettura indipendente" originalRecord={original?record:null}
