@@ -106,7 +106,7 @@ jobs:
           npx --no-install cap sync android
           node scripts/prepare-android.mjs
           (cd android && chmod +x gradlew && ./gradlew --no-daemon --max-workers=2 assembleRelease)
-      - name: Initialize permanent V1 identity once and verify encrypted recovery
+      - name: Restore pinned permanent V1 identity and verify encrypted recovery
         env:
           GH_TOKEN: ${{ github.token }}
           SIGNING_PASSWORD: ${{ secrets.STUDYBOOK_SIGNING_V1_PASSWORD }}
@@ -119,35 +119,10 @@ jobs:
           mkdir -m 700 "$GNUPGHOME"
           backup_tag=studybook-signing-v1-encrypted
           alias=studybook-v1
-          # Refuse to overwrite an existing backup or silently replace a signer.
-          if gh release view "$backup_tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release download "$backup_tag" --repo "$GITHUB_REPOSITORY" --pattern 'StudyBook-Signing-V1.p12.gpg' --pattern 'StudyBook-Signing-V1-cert.pem' --pattern 'StudyBook-Signing-V1.sha256' --dir "$dir"
-          else
-            # A missing release is only eligible for creation on this explicitly authorized bootstrap branch.
-            test "$GITHUB_REF" = refs/heads/trial/studybook-lab142-permanent-v1-20261127
-            test "$GITHUB_RUN_ATTEMPT" = 1
-            test "$(git log -1 --format=%s)" = 'ci: initialize StudyBook permanent V1 signing (owner approved)'
-            set +e
-            gh api --include "repos/$GITHUB_REPOSITORY/releases/tags/$backup_tag" > "$dir/lookup" 2>/dev/null
-            rc=$?
-            set -e
-            test "$rc" -ne 0
-            grep -Eq '^HTTP/[^ ]+ 404' "$dir/lookup"
-            set +e
-            git ls-remote --exit-code --tags origin "refs/tags/$backup_tag" >/dev/null
-            rc=$?
-            set -e
-            test "$rc" -eq 2
-            keytool -genkeypair -alias "$alias" -keyalg RSA -keysize 3072 -sigalg SHA256withRSA -validity 10950 -dname 'CN=StudyBook AI Signing V1' -storetype PKCS12 -keystore "$dir/new.p12" -storepass:env SIGNING_PASSWORD -keypass:env SIGNING_PASSWORD
-            keytool -exportcert -rfc -alias "$alias" -keystore "$dir/new.p12" -storepass:env SIGNING_PASSWORD -file "$dir/StudyBook-Signing-V1-cert.pem"
-            printf '%s\n' "$SIGNING_PASSWORD" | gpg --batch --yes --pinentry-mode loopback --passphrase-fd 0 --symmetric --cipher-algo AES256 --s2k-mode 3 --s2k-digest-algo SHA512 --s2k-count 65011712 --output "$dir/StudyBook-Signing-V1.p12.gpg" "$dir/new.p12"
-            (cd "$dir" && sha256sum StudyBook-Signing-V1.p12.gpg StudyBook-Signing-V1-cert.pem > StudyBook-Signing-V1.sha256)
-            printf '%s\n' "$SIGNING_PASSWORD" | gpg --batch --yes --pinentry-mode loopback --passphrase-fd 0 --decrypt --output "$dir/check.p12" "$dir/StudyBook-Signing-V1.p12.gpg"
-            cmp "$dir/new.p12" "$dir/check.p12"
-            gh release create "$backup_tag" "$dir/StudyBook-Signing-V1.p12.gpg" "$dir/StudyBook-Signing-V1-cert.pem" "$dir/StudyBook-Signing-V1.sha256" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title 'StudyBook permanent signing V1 - encrypted backup' --notes 'Encrypted backup and public certificate only. Keep the random recovery password private and separate.' --prerelease
-            rm -f "$dir/new.p12" "$dir/check.p12" "$dir/StudyBook-Signing-V1.p12.gpg" "$dir/StudyBook-Signing-V1-cert.pem" "$dir/StudyBook-Signing-V1.sha256"
-            gh release download "$backup_tag" --repo "$GITHUB_REPOSITORY" --pattern 'StudyBook-Signing-V1.p12.gpg' --pattern 'StudyBook-Signing-V1-cert.pem' --pattern 'StudyBook-Signing-V1.sha256' --dir "$dir"
-          fi
+          # Permanent signing identity initialized successfully in run 46090056206.
+          # Never regenerate. Verify pinned public certificate and encrypted backup bytes.
+          gh release download "$backup_tag" --repo "$GITHUB_REPOSITORY" --pattern 'StudyBook-Signing-V1.p12.gpg' --pattern 'StudyBook-Signing-V1-cert.pem' --pattern 'StudyBook-Signing-V1.sha256' --dir "$dir"
+          (cd "$dir" && printf '%s\n' 'a3f904ed7b5b943dc8d392e4e9345421ac358af9976e13b7cf5cd936cea0d22c  StudyBook-Signing-V1-cert.pem' '6525d776978764f0f30254de4b51e05baeb7782afa10908b7f01661cb4286421  StudyBook-Signing-V1.p12.gpg' '6ac4df3557da8ed5c64a1d966668d10d141a09591326d579a0b7652f3e8140e5  StudyBook-Signing-V1.sha256' | sha256sum -c -)
           (cd "$dir" && sha256sum -c StudyBook-Signing-V1.sha256)
           printf '%s\n' "$SIGNING_PASSWORD" | gpg --batch --yes --pinentry-mode loopback --passphrase-fd 0 --decrypt --output "$dir/permanent.p12" "$dir/StudyBook-Signing-V1.p12.gpg"
           keytool -exportcert -rfc -alias "$alias" -keystore "$dir/permanent.p12" -storepass:env SIGNING_PASSWORD -file "$dir/actual-cert.pem"
