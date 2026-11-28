@@ -117,77 +117,7 @@ jobs:
           for attempt in 1 2 3 4 5 6 7 8 9 10; do
             status="$(curl -sS --max-time 20 -D "$headers" -o /dev/null -w '%{http_code}' "$base/api/global/v152" || true)"
             echo "Synthesis contract check $attempt: HTTP $status"
-            if [ "$status" = 405 ] && grep -Eiq '^X-StudyBook-Global-Contract:[[:space:]]*lab152-global-synthesis-v1[[:space:]]*
-      - name: Compile isolated Android application
-        run: |
-          set -euo pipefail
-          npm install --ignore-scripts --no-audit --no-fund
-          npm run build
-          export ANDROID_HOME="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
-          export ANDROID_SDK_ROOT="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
-          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$PATH"
-          echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
-          echo "ANDROID_SDK_ROOT=$ANDROID_SDK_ROOT" >> "$GITHUB_ENV"
-          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
-          test -x "$SDKMANAGER"
-          yes | "$SDKMANAGER" --licenses >/dev/null || true
-          "$SDKMANAGER" "platforms;android-36" "build-tools;36.0.0"
-          test ! -e android
-          node --input-type=module -e 'import {readFileSync,writeFileSync} from "node:fs"; const p="capacitor.config.json",x=JSON.parse(readFileSync(p,"utf8")); if(x.appId!=="it.studybook.ai.lab")process.exit(1); x.appId="it.studybook.ai.lab.trial142"; x.appName="StudyBook AI 152"; writeFileSync(p,JSON.stringify(x,null,2)+"\n");'
-          npx --no-install cap add android
-          npx --no-install cap sync android
-          node scripts/prepare-android.mjs
-          (cd android && chmod +x gradlew && ./gradlew --no-daemon --max-workers=2 assembleRelease)
-      - name: Restore pinned permanent V1 identity and verify encrypted recovery
-        env:
-          GH_TOKEN: ${{ github.token }}
-          SIGNING_PASSWORD: ${{ secrets.STUDYBOOK_SIGNING_V1_PASSWORD }}
-        run: |
-          set -euo pipefail
-          umask 077
-          dir="$(mktemp -d)"
-          trap 'rm -rf "$dir"' EXIT
-          export GNUPGHOME="$dir/gnupg"
-          mkdir -m 700 "$GNUPGHOME"
-          backup_tag=studybook-signing-v1-encrypted
-          alias=studybook-v1
-          # Permanent signing identity initialized successfully in run 46090056206.
-          # Never regenerate. Verify pinned public certificate and encrypted backup bytes.
-          gh release download "$backup_tag" --repo "$GITHUB_REPOSITORY" --pattern 'StudyBook-Signing-V1.p12.gpg' --pattern 'StudyBook-Signing-V1-cert.pem' --pattern 'StudyBook-Signing-V1.sha256' --dir "$dir"
-          (cd "$dir" && printf '%s\n' 'a3f904ed7b5b943dc8d392e4e9345421ac358af9976e13b7cf5cd936cea0d22c  StudyBook-Signing-V1-cert.pem' '6525d776978764f0f30254de4b51e05baeb7782afa10908b7f01661cb4286421  StudyBook-Signing-V1.p12.gpg' '6ac4df3557da8ed5c64a1d966668d10d141a09591326d579a0b7652f3e8140e5  StudyBook-Signing-V1.sha256' | sha256sum -c -)
-          (cd "$dir" && sha256sum -c StudyBook-Signing-V1.sha256)
-          printf '%s\n' "$SIGNING_PASSWORD" | gpg --batch --yes --pinentry-mode loopback --passphrase-fd 0 --decrypt --output "$dir/permanent.p12" "$dir/StudyBook-Signing-V1.p12.gpg"
-          keytool -exportcert -rfc -alias "$alias" -keystore "$dir/permanent.p12" -storepass:env SIGNING_PASSWORD -file "$dir/actual-cert.pem"
-          expected="$(openssl x509 -in "$dir/StudyBook-Signing-V1-cert.pem" -outform DER | sha256sum | cut -d' ' -f1 | tr '[:lower:]' '[:upper:]')"
-          actual="$(openssl x509 -in "$dir/actual-cert.pem" -outform DER | sha256sum | cut -d' ' -f1 | tr '[:lower:]' '[:upper:]')"
-          test "$actual" = "$expected"
-          signer="$ANDROID_HOME/build-tools/36.0.0/apksigner"
-          mkdir -p delivery
-          apk=delivery/StudyBook-AI-TRIAL-152.apk
-          "$signer" sign --ks "$dir/permanent.p12" --ks-type PKCS12 --ks-key-alias "$alias" --ks-pass env:SIGNING_PASSWORD --key-pass env:SIGNING_PASSWORD --out "$apk" android/app/build/outputs/apk/release/app-release-unsigned.apk
-          "$signer" verify --print-certs "$apk" > "$dir/certificate.txt"
-          actual="$(sed -n 's/.*certificate SHA-256 digest: //p' "$dir/certificate.txt" | head -n 1 | tr -d ':[:space:]' | tr '[:lower:]' '[:upper:]')"
-          test "$actual" = "$expected"
-          analyzer="$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer"
-          test "$("$analyzer" manifest application-id "$apk")" = "$STUDYBOOK_APPLICATION_ID"
-          test "$("$analyzer" manifest version-code "$apk")" = "$STUDYBOOK_VERSION_CODE"
-          cd delivery
-          sha256sum StudyBook-AI-TRIAL-152.apk > StudyBook-AI-TRIAL-152.sha256
-          printf 'source=%s\nappId=%s\nversionCode=%s\nsignerSha256=%s\nandroidDeviceTest=PENDING\n' "$GITHUB_SHA" "$STUDYBOOK_APPLICATION_ID" "$STUDYBOOK_VERSION_CODE" "$expected" > StudyBook-AI-TRIAL-152-IDENTITY.txt
-          zip -q StudyBook-AI-TRIAL-152.zip StudyBook-AI-TRIAL-152.apk StudyBook-AI-TRIAL-152.sha256 StudyBook-AI-TRIAL-152-IDENTITY.txt
-          unzip -tq StudyBook-AI-TRIAL-152.zip
-          sha256sum -c StudyBook-AI-TRIAL-152.sha256
-      - name: Publish verified update
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          cd delivery
-          sha256sum -c StudyBook-AI-TRIAL-152.sha256
-          unzip -tq StudyBook-AI-TRIAL-152.zip
-          tag="studybook-trial152-permanent-v1-${GITHUB_SHA:0:12}"
-          gh release create "$tag" StudyBook-AI-TRIAL-152.apk StudyBook-AI-TRIAL-152.zip StudyBook-AI-TRIAL-152.sha256 StudyBook-AI-TRIAL-152-IDENTITY.txt --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "StudyBook LAB152 - global synthesis" --notes "Signed update of permanent V1 application family. Global synthesis and no fixed book page limit; Android device acceptance pending." --prerelease
- "$headers"; then
+            if [ "$status" = 405 ] && grep -Eiq '^X-StudyBook-Global-Contract:[[:space:]]*lab152-global-synthesis-v1[[:space:]]*$' "$headers"; then
               good=$((good+1))
               if [ "$good" -ge 2 ]; then break; fi
             else
