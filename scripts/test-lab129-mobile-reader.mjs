@@ -54,7 +54,7 @@ assert.ok(app.includes('book={studyToolBook}'));
 assert.ok(reader.includes('onStudy')&&reader.includes('Studia: carte, quiz'));
 assert.ok(reader.includes('sb-explained-simple')&&
  reader.includes('sb-explained-toolbar-top'));
-assert.ok(reader.includes('glossary.map('));
+assert.ok(reader.includes('onTerm={setTerm156}')&&reader.includes('GlossaryDialog156')&&!reader.includes('showGlossarySidebar'));
 assert.ok(!reader.includes('sb-explained-row-aside'));
 assert.ok(css.includes('aspect-ratio:auto !important'));
 assert.ok(css.includes('overflow-y:auto'));

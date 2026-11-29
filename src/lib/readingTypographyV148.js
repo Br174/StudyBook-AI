@@ -7,7 +7,7 @@ export function readingRunsV148(value,glossary=[]){
  const terms=[...new Set(glossary.map(x=>String(typeof x==='string'?x:x?.term||'').trim()).filter(x=>x&&x.length<=100))].sort((a,b)=>b.length-a.length);
  const termPattern=terms.length?new RegExp('(?<![\\p{L}\\p{N}])(?:'+terms.map(t=>escapeRegex(t).replace(/\s+/gu,'\\s+')).join('|')+')(?![\\p{L}\\p{N}])','giu'):null;
  const result=[];
- const push=(text,kind='plain')=>{if(!text)return;const last=result.at(-1);if(last?.kind===kind)last.text+=text;else result.push({text,kind});};
+ const push=(text,kind='plain')=>{if(!text)return;const last=result.at(-1);if(last?.kind===kind&&kind!=='term')last.text+=text;else result.push({text,kind});};
  const plain=(text,kind='plain')=>{
   if(!termPattern){push(text,kind);return;}
   let cursor=0;

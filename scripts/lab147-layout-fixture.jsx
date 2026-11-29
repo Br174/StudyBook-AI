@@ -5,7 +5,8 @@ import {HomeDashboardV16} from '../src/components/HomeDashboardV16.jsx';
 import {BottomNav,LibraryScreen,StudioScreen,SettingsScreen} from '../src/components/AppScreens.jsx';
 import IndependentBookV146 from '../src/components/IndependentBookV146.jsx';
 import ScannerCropV145 from '../src/components/ScannerCropV145.jsx';
-import {RichText} from '../src/components/ExplainedReaderV122.jsx';
+import {RichText,GlossaryDialog156} from '../src/components/ExplainedReaderV122.jsx';
+import {readerCssVariables} from '../src/lib/accessibility.js';
 import {EXPLAINED_POLICY_V126} from '../src/lib/explainedStagesV126.js';
 import '../src/styles.css';
 import '../src/library.css';
@@ -25,9 +26,14 @@ const banner=<button className="sb-job146"><strong>{title}</strong><span>73% · 
 const record={id:'layout-reader',fileName:name,sourceData:source,studyBook:raw};
 const independent={record,original:false,cover:null,accessibility:settings,processingLabel:title,processingPercent:73,queueCount:0,onQueue:no,onRename:no,onClose:no,onHome:no,onLibrary:no,onProcessing:no};
 const sourcePhoto=()=>{const c=document.createElement('canvas');c.width=1000;c.height=750;return new Promise(resolve=>c.toBlob(b=>resolve(new File([b],'test.jpg',{type:'image/jpeg'})),'image/jpeg'))};
+function Typography156(){
+ const [term,setTerm]=React.useState(null),[scale,setScale]=React.useState(1);
+ const style=readerCssVariables({...settings,enabled:false,phone:{...settings.phone,fontScale:scale}});
+ return <section className="sb-explained-reader sb-mobile-reader156" style={style}><article className="sb-explained-sheet"><button type="button" onClick={()=>setScale(1.6)}>160%</button><div className="sb-explained-grid sb-explained-no-glossary"><div className="sb-explained-body"><div className="sb-explained-paragraph"><h2>Capitolo I</h2><h3>Il diritto naturale</h3><p><RichText value="La **(validità)** e l’efficacia. 2 * 3." glossary={[{term:'validità',definition:'Definizione di validità.'},{term:'efficacia',definition:'Definizione di efficacia.'}]} onTerm={setTerm}/></p></div></div></div></article>{term&&<GlossaryDialog156 entry={term} onClose={()=>setTerm(null)} style={style}/>}</section>;
+}
 window.renderLab147=async screen=>{
  let content;
- if(screen==='typography')content=<section className="sb-explained-reader"><article className="sb-explained-sheet"><div className="sb-explained-grid"><div className="sb-explained-body"><div className="sb-explained-paragraph"><h2>Capitolo I</h2><h3>Il diritto naturale</h3><p><RichText value="La **(validità)** e l’efficacia. 2 * 3." glossary={[{term:'efficacia'}]}/></p></div></div><aside className="sb-explained-sidebar"><strong className="sb-explained-sidebar-title">Termini utili</strong><div className="sb-explained-definition"><strong>Validità</strong><p>Definizione.</p></div></aside></div></article></section>;
+ if(screen==='typography')content=<Typography156/>;
  if(screen==='home')content=<HomeDashboardV16 status="Gemini · correzione automatica ciclo 2/2" libraryItems={items} generating importing={false} fileName={title} sourceFormat="pdf" documentData={source} progressPercent={73} workPhase="gemini" currentBookId="b0" progressStudyBook={{...raw,editionsV36:{...raw.editionsV36,totalChunkVariants:653,verifiedChunkVariants:479,acceptedWithReserveV127:97,draftUnitsSaved:653}}}/>;
  if(screen==='library')content=<LibraryScreen items={items} initialView="all" onOpenBook={no}/>;
  if(screen==='studio')content=<StudioScreen studyBook={{...raw,explainedV122:true,editionReadiness:{partial:false,readyPages:44}}} fileName={name} sourceData={source} accessibility={settings} onRead={no} onStudy={no} onExport={no}/>;

@@ -15,7 +15,7 @@ import {readingRunsV148,visibleReadingTextV148} from '../lib/readingTypographyV1
 import {readerCssVariables} from '../lib/accessibility.js';
 import {createPortal} from 'react-dom';
 const termKey156=v=>visibleReadingTextV148(v).trim().replace(/\s+/gu,' ').toLocaleLowerCase('it-IT');
-function GlossaryDialog156({entry,onClose,style}){
+export function GlossaryDialog156({entry,onClose,style}){
  const ref=useRef(null);
  useEffect(()=>{const d=ref.current;d.showModal();return()=>{if(d.open)d.close();};},[]);
  return createPortal(<dialog ref={ref} className="sb-glossary-dialog156" style={style} aria-label={'Glossario: '+entry.term} onCancel={e=>{e.preventDefault();onClose();}} onClick={e=>{if(e.target===e.currentTarget)onClose();}}>
