@@ -48,7 +48,7 @@ export function hasReadableExplainedDraftV122(original,record){
  });
 }
 export function composeExplainedSheetsV122(book,{
- wrapText=approximateWrapV122,requireComplete=false
+ wrapText=approximateWrapV122,requireComplete=false,printMetrics=null
 }={}){
  const originals=originalExplainedPagesV122(book);
  const snapshot=book?.editionsV36;
@@ -74,7 +74,7 @@ export function composeExplainedSheetsV122(book,{
   return Boolean(map&&auditExplainedPageV126(original,record,map).ready);
  };
  const sheets=[],issues=[];
- const margin=15,gap=4,top=25,bottom=22;
+ const margin=15*(printMetrics?.marginScale??1),gap=4,top=25,bottom=22;
  for(const original of originals){
   const record=records.get(original.id);
   const ready=isPrintable(original,record);
@@ -139,11 +139,12 @@ export function composeExplainedSheetsV122(book,{
    const heading=row.kind==='chapter-title'||row.kind==='section-title';
    const font=heading?'heading':'body';
    const lines=wrapText(clean(row.text),textWidth,font,{raw:row.text,glossary:row.notes||[]});
-   const lineHeight=heading?6.2:5.0;
+   const lineHeight=heading?(printMetrics?.headingLine??6.2):(printMetrics?.bodyLine??5.0);
    const sideNotes=(row.notes||[]).map(note=>({
-    ...note,lines:wrapText(note.definition,glossaryWidth,'glossary')
+    ...note,lines:wrapText(note.definition,glossaryWidth,'glossary'),
+    ...(printMetrics?{titleLines:wrapText(note.term,glossaryWidth,'glossary-title')}:{})
    }));
-   const notesHeight=sideNotes.reduce((n,v)=>n+6+v.lines.length*4.25+2.5,0);
+   const notesHeight=sideNotes.reduce((n,v)=>n+(printMetrics?(v.titleLines.length*printMetrics.glossaryTitleLine+v.lines.length*printMetrics.glossaryLine+3):6+v.lines.length*4.25+2.5),0);
    const rowHeight=Math.max(lines.length*lineHeight+(heading?3:2.5),notesHeight+1);
    if(rowHeight>maxY-top+0.01){
     issues.push('V122_ROW_OVERFLOW:'+original.id);

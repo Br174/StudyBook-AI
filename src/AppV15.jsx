@@ -608,7 +608,7 @@ export default function AppV14() {
       const revised=applyApprovedReformulationsV132(record.studyBook,state);
       const stem=String(record.fileName||'StudyBook').replace(/\.[^.]+$/u,'');
       const filename=stem+'_Rielaborato_'+state.revision;
-      const doc=await exportExplainedPdfV122(revised,filename,{download:false});
+      const doc=await exportExplainedPdfV122(revised,filename,{download:false,accessibility});
       await storeReworkedPdfV132(id,state.sourceFingerprint,state.revision,{
         blob:doc.blob,fileName:doc.fileName,sourcePages:doc.sourcePages
       });
@@ -2643,6 +2643,7 @@ export default function AppV14() {
     if(explained&&['pdf','pdf-open','print'].includes(format)){
       return exportExplainedPdfV122(precisionBook,fileName,{
         provisional:studyBook?.editionsV36?.complete!==true,
+        accessibility,
         preferOpen:format==='pdf-open'
       }).catch(error=>setError(error?.message||'PDF Libro spiegato non disponibile'));
     }

@@ -22,7 +22,7 @@ export default function IndependentBookV146({record,original,initialReader,cover
  const native=()=>deliverBlob(record.originalFile,record.original?.name||record.fileName,'Apri originale',{preferOpen:true});
  async function exportBook(format,variant){
   if(original&&(format==='original'||format==='pdf-open'&&(record.originalFile?.type==='application/pdf'||/\.pdf$/i.test(record.fileName))))return deliverBlob(record.originalFile,record.original?.name||record.fileName,'File originale',{preferOpen:format==='pdf-open'});
-  if(explained&&['pdf','pdf-open','print'].includes(format))return exportExplainedPdfV122(book,title,{provisional:raw.editionsV36?.complete!==true,preferOpen:format==='pdf-open'});
+  if(explained&&['pdf','pdf-open','print'].includes(format))return exportExplainedPdfV122(book,title,{provisional:raw.editionsV36?.complete!==true,accessibility,preferOpen:format==='pdf-open'});
   if(!original&&!explained&&book?.editionReadiness?.partial&&reduction!==0)throw Error('Edizione non ancora verificata.');
   const output=original?{chapters:(record.sourceData?.chapters||[]).map(c=>({...c,paragraphs:(c.paragraphs||[]).map(p=>{const t=typeof p==='string'?p:String(p?.original||p?.text||'');return {original:t,summary:t,dsaSummary:t,simpleSummary:t,glossary:[]}})}))}:explained&&book?.editionReadiness?.partial?editableExplainedBookV130(raw,book).book:book;
   if(!output?.chapters?.length)throw Error('Testo non disponibile per la conversione.');

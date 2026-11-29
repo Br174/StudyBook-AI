@@ -196,3 +196,20 @@
 .sb-voice-heading151>strong{color:#1767ab;flex:1;min-width:0}
 .sb-voice-word151{cursor:pointer;overflow-wrap:anywhere}
 .sb-voice-selected151{background:#cbe4fa;border-radius:3px;color:inherit}
+
+/* LAB156 phone-only glossary and reflow. */
+.sb-mobile-reader156 .sb-explained-grid{grid-template-columns:minmax(0,1fr);}
+.sb-mobile-reader156 .sb-explained-sheet,.sb-mobile-reader156 .sb-rewrite-preview,.sb-mobile-reader156 .sb-explained-extra article,.sb-global-reader156 .sb-explained-sheet{background:var(--reader-background,#fff);}
+.sb-mobile-reader156 .sb-explained-body,.sb-mobile-reader156 .sb-rewrite-preview,.sb-mobile-reader156 .sb-explained-extra article>p,.sb-global-reader156 .sb-explained-sheet>p,.sb-glossary-dialog156 p{font-size:calc(16px * var(--reader-font-scale,1));line-height:var(--reader-line-height,1.72);letter-spacing:var(--reader-letter-spacing,0em);word-spacing:var(--reader-word-spacing,0em);overflow-wrap:anywhere;}
+.sb-mobile-reader156 .sb-explained-paragraph{margin-bottom:var(--reader-paragraph-spacing,1rem);}
+.sb-mobile-reader156 .sb-explained-paragraph h2,.sb-mobile-reader156 .sb-explained-paragraph h3{line-height:var(--reader-line-height,1.72);}
+.sb-mobile-reader156 .sb-term156{display:inline;padding:0;margin:0;border:0;background:transparent;color:#202124;font:inherit;font-weight:800;letter-spacing:inherit;word-spacing:inherit;line-height:inherit;min-height:0;min-width:0;cursor:pointer;white-space:normal;}
+.sb-mobile-reader156 .sb-term156.sb-voice-selected151{background:#cbe4fa;}
+.sb-glossary-dialog156{box-sizing:border-box;width:min(calc(100% - 32px),440px);max-height:75vh;margin:auto;padding:0;border:1px solid #cadcec;border-radius:16px;background:var(--reader-background,#fff);color:#202124;box-shadow:0 10px 36px #132e4c33;overflow:auto;}
+.sb-glossary-dialog156::backdrop{background:#132e4c55;}
+.sb-glossary-content156{padding:18px;}
+.sb-glossary-content156 header{display:flex;align-items:center;justify-content:space-between;gap:12px;border-bottom:1px solid #d9e4ef;padding-bottom:8px;}
+.sb-glossary-content156 header strong{font-size:calc(17px * var(--reader-font-scale,1));color:#202124;overflow-wrap:anywhere;}
+.sb-glossary-content156 header button{border:1px solid #cadcec;background:#eef7ff;border-radius:10px;color:#1767ab;min-width:44px;min-height:44px;font-size:24px;}
+.sb-glossary-dialog156 p{margin:12px 0 0;font-weight:400;}
+.sb-glossary-recovery156{grid-column:1/-1;font-size:13px;}

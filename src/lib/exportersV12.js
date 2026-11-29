@@ -35,7 +35,7 @@ function normalizeOptions(value = false) {
 }
 
 function printSettings(options) {
-  const print = options?.accessibility?.enabled
+  const print = (options?.accessibility?.enabled||options?.accessibility?.advancedEnabled)
     ? (options.accessibility.print || {})
     : {};
   const backgrounds = {

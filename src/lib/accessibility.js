@@ -72,8 +72,18 @@ export function applyQuickPreset(settings, presetId = 'dyslexia') {
   };
 }
 
+export function effectiveReaderPreferences(settings,mode='phone'){
+ const defaults=ACCESSIBILITY_PRESETS.standard[mode];
+ return {...defaults,...((settings?.enabled||settings?.advancedEnabled)?settings?.[mode]:{})};
+}
+export function explainedPrintMetricsV156(settings){
+ const p=effectiveReaderPreferences(settings,'print');
+ const clamp=(v,min,max,f)=>Math.min(max,Math.max(min,Number.isFinite(Number(v))?Number(v):f));
+ const scale=clamp(p.fontScale,.85,1.5,1),spacing=clamp(p.lineHeight,1.3,2.2,1.58)/1.58,factor=scale*spacing;
+ return {scale,marginScale:clamp(p.marginScale,.85,1.4,1),heading:13*scale,body:10.5*scale,glossary:9.2*scale,glossaryTitle:9.3*scale,headingLine:6.2*factor,bodyLine:5*factor,glossaryLine:4.25*factor,glossaryTitleLine:4.1*factor,background:({white:[255,255,255],cream:[255,253,242],blue:[244,248,255]})[p.background]||[255,255,255]};
+}
 export function readerCssVariables(settings) {
-  const phone = settings?.enabled ? settings.phone : ACCESSIBILITY_PRESETS.standard.phone;
+  const phone = effectiveReaderPreferences(settings,'phone');
   const backgrounds = { white: '#ffffff', cream: '#fffdf2', blue: '#f4f8ff', gray: '#f5f5f7' };
   return {
     '--reader-font-scale': String(phone.fontScale || 1),

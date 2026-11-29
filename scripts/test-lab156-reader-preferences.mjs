@@ -1,0 +1,5 @@
+import assert from 'node:assert/strict';
+import {readerCssVariables,explainedPrintMetricsV156,DEFAULT_ACCESSIBILITY} from '../src/lib/accessibility.js';
+const settings={...DEFAULT_ACCESSIBILITY,advancedEnabled:true,phone:{...DEFAULT_ACCESSIBILITY.phone,fontScale:1.6,lineHeight:2.05,letterSpacing:.02,wordSpacing:.08,background:'cream'},print:{...DEFAULT_ACCESSIBILITY.print,fontScale:1.45,lineHeight:1.58,marginScale:1.35}};
+const css=readerCssVariables(settings),m=explainedPrintMetricsV156(settings);
+assert.equal(css['--reader-font-scale'],'1.6');assert.equal(css['--reader-line-height'],'2.05');assert.equal(css['--reader-letter-spacing'],'0.02em');assert.equal(css['--reader-word-spacing'],'0.08em');assert.equal(css['--reader-background'],'#fffdf2');assert.equal(m.body,10.5*1.45);assert.equal(m.marginScale,1.35);assert.equal(m.bodyLine,5*1.45);assert.equal(explainedPrintMetricsV156(DEFAULT_ACCESSIBILITY).body,10.5);assert.equal(readerCssVariables({...settings,advancedEnabled:false})['--reader-font-scale'],'1');console.log('LAB156: preference checks passed');

@@ -7,16 +7,19 @@ import {leaveBookVoiceV151} from '../lib/bookSpeechV151.js';
 import StudyMode from './StudyMode.jsx';
 import {globalPauseLabelV154} from '../lib/globalAutoResumeV154.js';
 import './GlobalSynthesisV154.css';
-export async function exportGlobalV152(state){
+import {readerCssVariables,explainedPrintMetricsV156} from '../lib/accessibility.js';
+export async function exportGlobalV152(state,accessibility){
+ const metrics=explainedPrintMetricsV156(accessibility);
  const doc=new jsPDF({unit:'mm',format:'a4',compress:true});
- let y=18;const width=176,margin=17;
+ const margin=17*metrics.marginScale,width=210-2*margin;let y=18;
+ const paint=()=>{doc.setFillColor(...metrics.background);doc.rect(0,0,210,297,'F');};paint();
  for(let i=0;i<state.pages.length;i++){
-  if(i){doc.addPage();y=18;}
+  if(i){doc.addPage();paint();y=18;}
   const page=state.pages[i];
-  doc.setFont('helvetica','bold');doc.setTextColor(23,103,171);doc.setFontSize(13);
-  for(const line of doc.splitTextToSize(String(page.title||'Sintesi generale'),width)){doc.text(line,margin,y);y+=6;}
-  doc.setFont('helvetica','normal');doc.setTextColor(32,33,36);doc.setFontSize(10.5);
-  for(const line of doc.splitTextToSize(String(page.text),width)){if(y>278){doc.addPage();y=18;}doc.text(line,margin,y);y+=5;}
+  doc.setFont('helvetica','bold');doc.setTextColor(23,103,171);doc.setFontSize(metrics.heading);
+  for(const line of doc.splitTextToSize(String(page.title||'Sintesi generale'),width)){if(y>278){doc.addPage();paint();y=18;}doc.text(line,margin,y);y+=metrics.headingLine;}
+  doc.setFont('helvetica','normal');doc.setTextColor(32,33,36);doc.setFontSize(metrics.body);
+  for(const line of doc.splitTextToSize(String(page.text),width)){if(y>278){doc.addPage();paint();y=18;}doc.text(line,margin,y);y+=metrics.bodyLine;}
  }
  for(let n=1;n<=doc.getNumberOfPages();n++){doc.setPage(n);doc.setFontSize(9);doc.text(String(n),105,289,{align:'center'});}
  return deliverBlob(doc.output('blob'),state.title.replace(/\.[^.]+$/,'')+'_sintesi_generale.pdf');
@@ -30,8 +33,8 @@ export function GlobalReaderV152({id,state,accessibility,onClose}){
  function move(n){leaveBookVoiceV151(owner);setIndex(n);}
  const studyBook=useMemo(()=>({chapters:state.pages.map((x,i)=>({title:x.title||'Pagina '+x.label,pageStart:i+1,paragraphs:[{original:x.text,summary:x.text,dsaSummary:x.text,sourcePageStart:i+1,sourcePageEnd:i+1,glossary:[]}]}))}),[state]);
  if(study)return <StudyMode book={studyBook} sourceBook={studyBook} bookTitle={state.title} bookId={owner} initialMode="study" chapterIndex={chapter} onChapterChange={setChapter} accessibility={accessibility} dsaMode={true} onClose={()=>setStudy(false)}/>;
- return <section className="sb-independent146 sb-global154" aria-label="Sintesi generale">
-  <header className="sb-independent146-header"><button onClick={onClose}>← Indietro</button><strong>Sintesi generale</strong><button onClick={()=>void exportGlobalV152(state).catch(e=>setError(e.message))}>PDF</button></header>
+ return <section className="sb-independent146 sb-global154 sb-global-reader156" style={readerCssVariables(accessibility)} aria-label="Sintesi generale">
+  <header className="sb-independent146-header"><button onClick={onClose}>← Indietro</button><strong>Sintesi generale</strong><button onClick={()=>void exportGlobalV152(state,accessibility).catch(e=>setError(e.message))}>PDF</button></header>
   <article className="sb-explained-sheet">
    <header className="sb-voice-heading151"><strong>{state.title} · Pagina {p.label}</strong><VoiceButtonV151 playing={voice.playing&&voice.owner===owner} onClick={()=>toggleVoiceV151({state:voice,owner,mode:'global',items,label:p.label,offset,settings:accessibility,title:state.title})}/></header>
    <nav className="sb-explained-page-controls"><button disabled={index===0} onClick={()=>move(index-1)}>‹</button><select aria-label="Pagina sintesi" value={index} onChange={e=>move(Number(e.target.value))}>{state.pages.map((x,i)=><option key={i} value={i}>Pagina {x.label}</option>)}</select><button disabled={index===state.pages.length-1} onClick={()=>move(index+1)}>›</button></nav>
@@ -46,7 +49,7 @@ export function GlobalReaderV152({id,state,accessibility,onClose}){
 export function GlobalLibraryV152({items,accessibility,onOpen,onRefresh,onRepeat}){
  const [records,setRecords]=useState([]);
  useEffect(()=>{let live=true;void Promise.all(items.map(async item=>({item,state:await readGlobalV152(item.id)}))).then(x=>{if(live)setRecords(x.filter(y=>y.state?.complete));});return()=>{live=false};},[items]);
- return <div>{records.length?records.map(({item,state})=><article key={item.id} className="sb-rework-book-card"><strong>{item.fileName}</strong><p>{state.pages.length} pagine · Sintesi generale</p><button onClick={()=>onOpen(item.id,state)}>Leggi / Studia</button><button onClick={()=>void exportGlobalV152(state)}>Scarica PDF</button><button onClick={()=>onRepeat?.(item.id,'global')}>Ripeti sintesi generale</button><button onClick={async()=>{if(window.confirm('Eliminare soltanto la sintesi generale?')){await deleteGlobalV152(item.id);setRecords(old=>old.filter(x=>x.item.id!==item.id));onRefresh?.();}}}>Elimina sintesi</button></article>):<p>Nessuna sintesi generale completata.</p>}</div>;
+ return <div>{records.length?records.map(({item,state})=><article key={item.id} className="sb-rework-book-card"><strong>{item.fileName}</strong><p>{state.pages.length} pagine · Sintesi generale</p><button onClick={()=>onOpen(item.id,state)}>Leggi / Studia</button><button onClick={()=>void exportGlobalV152(state,accessibility)}>Scarica PDF</button><button onClick={()=>onRepeat?.(item.id,'global')}>Ripeti sintesi generale</button><button onClick={async()=>{if(window.confirm('Eliminare soltanto la sintesi generale?')){await deleteGlobalV152(item.id);setRecords(old=>old.filter(x=>x.item.id!==item.id));onRefresh?.();}}}>Elimina sintesi</button></article>):<p>Nessuna sintesi generale completata.</p>}</div>;
 }
 export function GlobalChoiceV152({job,onConfirm,onCancel}){
  const [choice,setChoice]=useState(null),[deep,setDeep]=useState(job.deep153??!job.repeat);

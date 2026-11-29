@@ -345,7 +345,7 @@ export default function StudyMode({ book, sourceBook = book, originalFile = null
   const oralQuestion = oralQuestions[toolIndex];
 
   return (
-    <div className={`study-mode ${accessibility?.enabled ? 'accessibility-on' : ''} ${accessibility?.phone?.readingGuide ? 'reading-guide-on' : ''}`} style={readerCssVariables(accessibility)} role="dialog" aria-modal="true" aria-label="Modalità Studio">
+    <div className={`study-mode ${(accessibility?.enabled||accessibility?.advancedEnabled) ? 'accessibility-on' : ''} ${accessibility?.phone?.readingGuide ? 'reading-guide-on' : ''}`} style={readerCssVariables(accessibility)} role="dialog" aria-modal="true" aria-label="Modalità Studio">
       <header className="study-mode-header sb-lab06-compact-header">
         <button type="button" className="sb-lab06-back" onClick={closeReader} aria-label="Torna alla pagina del libro" title="Torna alla pagina del libro"><StudyBackIcon /></button>
         <strong className="sb-lab06-brand">StudyBook <span>AI</span></strong>

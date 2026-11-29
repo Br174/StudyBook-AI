@@ -12,9 +12,20 @@ import {VoiceButtonV151,VoiceWordsV151,useReadingVoiceV151,toggleVoiceV151} from
 import {leaveBookVoiceV151} from '../lib/bookSpeechV151.js';
 
 import {readingRunsV148,visibleReadingTextV148} from '../lib/readingTypographyV148.js';
-export function RichText({value,glossary=[],onWord,base=0,selected=-1}){
+import {readerCssVariables} from '../lib/accessibility.js';
+import {createPortal} from 'react-dom';
+const termKey156=v=>visibleReadingTextV148(v).trim().replace(/\s+/gu,' ').toLocaleLowerCase('it-IT');
+function GlossaryDialog156({entry,onClose,style}){
+ const ref=useRef(null);
+ useEffect(()=>{const d=ref.current;d.showModal();return()=>{if(d.open)d.close();};},[]);
+ return createPortal(<dialog ref={ref} className="sb-glossary-dialog156" style={style} aria-label={'Glossario: '+entry.term} onCancel={e=>{e.preventDefault();onClose();}} onClick={e=>{if(e.target===e.currentTarget)onClose();}}>
+ <div className="sb-glossary-content156"><header><strong>{visibleReadingTextV148(entry.term)}</strong><button type="button" aria-label="Chiudi definizione" onClick={onClose}>×</button></header><p>{visibleReadingTextV148(entry.definition)}</p></div></dialog>,document.body);
+}
+export function RichText({value,glossary=[],onWord,base=0,selected=-1,onTerm}){
  let position=base;
  return <>{readingRunsV148(value,glossary).map((run,i)=>{const offset=position;position+=run.text.length;
+ const entry=run.kind==='term'&&onTerm?glossary.find(g=>termKey156(g?.term)===termKey156(run.text)&&String(g?.definition||'').trim()):null;
+ if(entry)return <button type="button" key={i} className={'sb-term148 sb-term156'+(selected>=offset&&selected<position?' sb-voice-selected151':'')} aria-haspopup="dialog" aria-label={'Definizione: '+entry.term} onClick={()=>{onWord?.(offset);onTerm(entry);}}>{run.text}</button>;
  const content=onWord?<VoiceWordsV151 text={run.text} base={offset} selected={selected} onSelect={onWord}/>:run.text;
  return run.kind==='plain'?<React.Fragment key={i}>{content}</React.Fragment>:<strong key={i} className={run.kind==='term'?'sb-term148':'sb-bold148'}>{content}</strong>;
  })}</>;
@@ -38,6 +49,8 @@ export default function ExplainedReaderV122({book,bookId='',bookTitle='',chapter
  const output=useMemo(()=>composeExplainedSheetsV122(readingBook),[readingBook]);
  const pages=output.pages;
  const [index,setIndex]=useState(0);
+ const [term156,setTerm156]=useState(null);
+ const readerStyle156=readerCssVariables(accessibility);
  const [simple,setSimple]=useState(null);
  const [busy,setBusy]=useState(false);
  const [error,setError]=useState('');
@@ -59,7 +72,7 @@ export default function ExplainedReaderV122({book,bookId='',bookTitle='',chapter
  simpleLabelRef.current=String(page?.label||'');
  const spokenPages=useMemo(()=>pages.map(p=>({label:p.label,text:p.ready?p.rows.filter(r=>['paragraph','chapter-title','section-title'].includes(r.kind)).map(r=>visibleReadingTextV148(r.text)).join('\n'):''})),[pages]);
  const rowOffsets=useMemo(()=>{let offset=0;return (page?.rows||[]).map(r=>{const n=offset;if(['paragraph','chapter-title','section-title'].includes(r.kind))offset+=visibleReadingTextV148(r.text).length+1;return n;});},[page]);
- useEffect(()=>{setVoiceOffset(-1);setSimpleOffset(-1);},[page?.label]);
+ useEffect(()=>{setVoiceOffset(-1);setSimpleOffset(-1);setTerm156(null);},[page?.label]);
  useEffect(()=>{
   if(!voice.playing||voice.owner!==voiceOwner||!voice.label)return;
   const next=pages.findIndex(p=>String(p.label)===String(voice.label));
@@ -211,8 +224,7 @@ export default function ExplainedReaderV122({book,bookId='',bookTitle='',chapter
   }
  }
  if(!page)return <p role="status">La mappa delle pagine non è disponibile.</p>;
- const showGlossarySidebar=glossary.length>0||Boolean(page.ready&&bookId);
- return <section className="sb-explained-reader" ref={scrollRoot} aria-label="Libro spiegato">
+ return <section className="sb-explained-reader sb-mobile-reader156" style={readerStyle156} ref={scrollRoot} aria-label="Libro spiegato">
   <header className="sb-explained-toolbar">
    <div className="sb-explained-toolbar-top">
     <button type="button" className="sb-explained-back" onClick={()=>onClose?.()}>← Torna al libro</button>
@@ -247,20 +259,15 @@ export default function ExplainedReaderV122({book,bookId='',bookTitle='',chapter
      onClick={()=>void rewritePage()}>{rewriteBusy?'Riformulo…':'Riformula'}</button>
      <VoiceButtonV151 playing={voice.playing&&voice.owner===voiceOwner&&voice.mode==='explained'} disabled={!page.ready} onClick={()=>void speakPage('explained')}/></div>
    </header>
-   <div className={'sb-explained-grid'+(showGlossarySidebar?'':' sb-explained-no-glossary')}>
+   <div className="sb-explained-grid sb-explained-no-glossary">
     <div className="sb-explained-body">
      {page.rows.map((r,i)=><div key={page.label+'-'+i} className="sb-explained-paragraph">
       {r.kind==='chapter-title'?<h2><VoiceWordsV151 text={visibleReadingTextV148(r.text)} base={rowOffsets[i]} selected={voiceOffset} onSelect={setVoiceOffset}/></h2>:
        r.kind==='section-title'?<h3><VoiceWordsV151 text={visibleReadingTextV148(r.text)} base={rowOffsets[i]} selected={voiceOffset} onSelect={setVoiceOffset}/></h3>:
-       <p><RichText value={r.text} glossary={glossary} base={rowOffsets[i]} selected={voiceOffset} onWord={r.kind==='paragraph'?setVoiceOffset:undefined}/></p>}
+       <p><RichText value={r.text} glossary={glossary} onTerm={setTerm156} base={rowOffsets[i]} selected={voiceOffset} onWord={r.kind==='paragraph'?setVoiceOffset:undefined}/></p>}
      </div>)}
     </div>
-    {showGlossarySidebar&&<aside className="sb-explained-sidebar"
-      aria-label={'Glossario, in ordine dall’alto: pagina '+page.label}>
-     <strong className="sb-explained-sidebar-title">Termini utili</strong>
-     {glossary.map((n,i)=><div key={n.term+'-'+i} className="sb-explained-definition">
-      <strong>{visibleReadingTextV148(n.term)}</strong><p><RichText value={n.definition}/></p>
-     </div>)}
+    {Boolean(page.ready&&bookId)&&(glossary.length===0||glossaryError)&&<div className="sb-glossary-recovery156">
      {(glossary.length===0||glossaryError)&&<div className="sb-explained-glossary-request">
       <p role="status">{glossaryBusy?'Ricerca automatica dei termini…':glossaryError?'Recupero non riuscito.': 'Nessuna definizione disponibile per i termini di questa pagina.'}</p>
       <button type="button" disabled={glossaryBusy||!canRecover}
@@ -270,7 +277,7 @@ export default function ExplainedReaderV122({book,bookId='',bookTitle='',chapter
       <small>Recupero separato dal riassunto, senza riscrivere la pagina.</small>
      </div>}
      {glossaryError&&<small role="alert" className="sb-explained-glossary-error">{glossaryError}</small>}
-    </aside>}
+    </div>}
    </div>
    <footer>Pagina originale {page.sourcePage}
     {Number.isFinite(page.reduction)&&' · Riduzione '+page.reduction.toFixed(1)+'%'}
@@ -282,10 +289,7 @@ export default function ExplainedReaderV122({book,bookId='',bookTitle='',chapter
     {rewriteError&&<p role="alert">{rewriteError}</p>}
     {candidate&&<>
      <article className="sb-rewrite-preview">
-      {candidate.segments.map(seg=><p key={seg.id}><RichText value={seg.text} glossary={candidate.glossary||[]}/></p>)}
-      {candidate.glossary?.length>0&&<details><summary>Termini utili</summary>
-       {candidate.glossary.map((g,i)=><p key={i}><b className="sb-term148">{visibleReadingTextV148(g.term)}</b>: <RichText value={g.definition}/></p>)}
-      </details>}
+      {candidate.segments.map(seg=><p key={seg.id}><RichText value={seg.text} glossary={candidate.glossary||[]} onTerm={setTerm156}/></p>)}
       <small>Riduzione effettiva: {Number(candidate.review?.reduction||0).toFixed(1)}% · Obiettivo circa 50%</small>
       {!candidate.review?.sizeCompliant&&<p role="status">La riduzione è distante dal 50%. Può premere «Riformula ancora» se preferisce una nuova proposta.</p>}
      </article>
@@ -301,8 +305,9 @@ export default function ExplainedReaderV122({book,bookId='',bookTitle='',chapter
    {error&&<p role="alert" className="sb-explained-notice">{error}</p>}
    {simple?.text&&<article aria-label={'Ulteriore spiegazione pagina '+page.label}>
     <div className="sb-voice-heading151"><strong>In parole semplici · Pagina {page.label}</strong><VoiceButtonV151 playing={voice.playing&&voice.owner===voiceOwner&&voice.mode==='simple'} onClick={()=>void speakPage('simple')}/></div>
-    <p style={{whiteSpace:'pre-wrap'}}><RichText value={simple.text} glossary={glossary} selected={simpleOffset} onWord={setSimpleOffset}/></p>
+    <p style={{whiteSpace:'pre-wrap'}}><RichText value={simple.text} glossary={glossary} onTerm={setTerm156} selected={simpleOffset} onWord={setSimpleOffset}/></p>
    </article>}
   </div>
- </section>;
+ {term156&&<GlossaryDialog156 entry={term156} style={readerStyle156} onClose={()=>setTerm156(null)}/>}
+  </section>;
 }
