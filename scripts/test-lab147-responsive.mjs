@@ -41,7 +41,7 @@ try{
   });
   assert.equal(style.nodes.length,4);
   assert.equal(style.nodes.filter(n=>n.term).length,2);
-  assert.ok(style.nodes.every(n=>n.color===(n.term?'rgb(32, 33, 36)':'rgb(23, 103, 171)')&&n.weight>=700),JSON.stringify(style));
+  assert.ok(style.nodes.every(n=>n.color===(n.term?'rgb(0, 0, 0)':(n.text==='La disciplina'?'rgb(41, 121, 185)':'rgb(23, 70, 120)'))&&n.weight>=700),JSON.stringify(style));
   assert.equal(style.sidebar,false);
   await page.getByRole('button',{name:'Definizione: validità'}).click();
   const dialog=page.getByRole('dialog',{name:'Glossario: validità'});

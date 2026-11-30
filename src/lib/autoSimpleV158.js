@@ -10,7 +10,7 @@ const running=new Map();let tail=Promise.resolve();
 export function simpleInput158(sheet){
  const blocks=(sheet?.rows||[]).filter(x=>['paragraph','chapter-title','section-title'].includes(x.kind)&&String(x.text||'').trim()).map(x=>({kind:x.kind,text:String(x.text),editionPending:false}));
  const text=blocks.map(x=>x.text.trim()).join('\n\n');
- return {label:String(sheet.label),sourcePage:sheet.sourcePage,text,reserved:!!sheet.reserved,unreadable:!text};
+ return {label:String(sheet.label),sourcePage:sheet.sourcePage,text,headings:blocks.filter(b=>b.kind!=='paragraph').map(b=>({kind:b.kind,text:b.text})),reserved:!!sheet.reserved,unreadable:!text};
 }
 export function splitSimple158(text,max=11000){
  const out=[];let cursor=0;
@@ -45,7 +45,7 @@ export async function generateSimple158({bookId,bookTitle,input,signal,force=fal
   if(signal?.aborted)throw Error('Richiesta interrotta.');
   // A genuinely blank/unreadable page retains its label without fabricating a Gemini answer.
   const text=input.unreadable?'Questa pagina non contiene testo disponibile da semplificare.':parts.join('\n\n');
-  return saveSimplePageV50({bookId,label,text,bookTitle,incompleteSource:input.unreadable,sourceText158:input.text,source:input.unreadable?'no-text':'gemini-manual'});
+  return saveSimplePageV50({bookId,label,text,bookTitle,incompleteSource:input.unreadable,sourceText158:input.text,headings159:input.headings,source:input.unreadable?'no-text':'gemini-manual'});
  });
  running.set(key,task);tail=task.catch(()=>{});
  try{return await task;}finally{if(running.get(key)===task)running.delete(key);}

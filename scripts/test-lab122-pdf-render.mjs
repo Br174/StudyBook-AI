@@ -67,14 +67,14 @@ for(const match of pdfString.matchAll(/stream\r?\n([\s\S]*?)\r?\nendstream/g)){
  }
 }
 const near=(actual,wanted)=>actual?.length===3&&actual.every((x,i)=>Math.abs(x-wanted[i]/255)<.015);
-const black=[32,33,36],blue=[23,103,171];
+const black=[0,0,0],blue=[23,70,120],subtitle=[41,121,185];
 const labels=draws.filter(x=>/^(norma|imperativa|norma imperativa)$/.test(x.text));
 assert.ok(labels.length>0,'PDF glossary term text must actually be drawn');
 assert.ok(labels.some(x=>x.font==='F2'&&near(x.color,black)),'PDF term must be black bold');
 assert.ok(!labels.some(x=>near(x.color,blue)),'No technical term may be drawn in heading blue');
 const headings=draws.filter(x=>/^(Le norme|La disciplina)$/.test(x.text));
 assert.ok(headings.length>0,'Chapter or section title must actually be drawn');
-assert.ok(headings.every(x=>x.font==='F2'&&near(x.color,blue)),'PDF headings must remain blue bold');
+assert.ok(headings.every(x=>x.font==='F2'&&near(x.color,x.text==='Le norme'?blue:subtitle)),'PDF headings must remain blue bold');
 console.log('LAB149 PDF PASS: actual text operators confirm black bold terms and blue bold headings.');
 
 console.log(JSON.stringify({test:'LAB122_PDF',passed:true,originalPages:30,

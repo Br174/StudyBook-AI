@@ -8,6 +8,7 @@ import './GlobalSynthesisV154.css';
 import {readerCssVariables} from '../lib/accessibility.js';
 import {RichText,GlossaryDialog156} from './ExplainedReaderV122.jsx';
 import {globalGlossary157,readGlobalSimple157,makeGlobalSimple157,globalSimpleVoice157} from '../lib/globalReaderV157.js';
+import {studyBlocks159} from '../lib/studyPresentationV159.js';
 import {visibleReadingTextV148} from '../lib/readingTypographyV148.js';
 import {exportGlobalPdf157} from '../lib/exportGlobalPdfV157.js';
 export const exportGlobalV152=(state,accessibility,id,options)=>exportGlobalPdf157(id,state,accessibility,options);
@@ -63,7 +64,7 @@ export function GlobalReaderV152({id,state,accessibility,onClose}){
   <article className="sb-explained-sheet sb-global157-sheet">
    <header className="sb-explained-pagehead sb-voice-heading151"><strong>{state.title} · Pagina {p.label}</strong><VoiceButtonV151 playing={voice.playing&&voice.owner===owner&&voice.mode==='global'} onClick={()=>toggleVoiceV151({state:voice,owner,mode:'global',items,label:p.label,offset,settings:accessibility,title:state.title})}/></header>
    {state.missing?.length>0&&<p role="status">Sintesi del testo disponibile: {state.missing.length} pagine originali prive di testo.</p>}
-   <div className="sb-explained-body"><div className="sb-explained-paragraph"><h2><VoiceWordsV151 text={visibleReadingTextV148(p.title)} selected={offset} onSelect={setOffset}/></h2><p style={{whiteSpace:'pre-wrap'}}><RichText value={p.text} glossary={glossary} onTerm={setTerm} base={p.title?visibleReadingTextV148(p.title).length+1:0} selected={offset} onWord={setOffset}/></p></div></div>
+   <div className="sb-explained-body"><div className="sb-explained-paragraph"><h2><VoiceWordsV151 text={visibleReadingTextV148(p.title)} selected={offset} onSelect={setOffset}/></h2>{studyBlocks159(p.text).map((b,i)=>b.kind==='chapter-title'?<h2 key={i}>{visibleReadingTextV148(b.text)}</h2>:b.kind==='section-title'?<h3 key={i}>{visibleReadingTextV148(b.text)}</h3>:<p key={i} style={{whiteSpace:'pre-wrap'}}><RichText value={b.text} glossary={glossary} onTerm={setTerm}/></p>)}</div></div>
    {glossaryBusy&&<small role="status">Preparo le definizioni…</small>}
    {glossaryError&&<div className="sb-explained-glossary-request"><p role="alert">{glossaryError}</p><button type="button" onClick={()=>setRetry(n=>n+1)}>Riprova definizioni</button></div>}
    {pdfStatus&&<p role="status">{pdfStatus}</p>}

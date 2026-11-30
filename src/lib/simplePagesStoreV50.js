@@ -31,12 +31,12 @@ export async function readSimplePageV50(bookId,label){
   if(!bookId||!label)return null;
   return (await run('readonly',s=>s.get(simplePageKeyV50(bookId,label))))||null;
 }
-export async function saveSimplePageV50({bookId,label,text,bookTitle='',incompleteSource=false,sourceText157,sourceText158,source='gemini-manual'}){
+export async function saveSimplePageV50({bookId,label,text,bookTitle='',incompleteSource=false,sourceText157,sourceText158,headings159,source='gemini-manual'}){
   const key=simplePageKeyV50(bookId,label);
   if(!clean(text))throw Error('Spiegazione non valida.');
   const record={key,bookId:clean(bookId),label:clean(label),text:clean(text),
     bookTitle:clean(bookTitle),savedAt:new Date().toISOString(),
-    incompleteSource:Boolean(incompleteSource),source,...(typeof sourceText157==='string'?{sourceText157}:{}),...(typeof sourceText158==='string'?{sourceText158}:{})};
+    incompleteSource:Boolean(incompleteSource),source,...(typeof sourceText157==='string'?{sourceText157}:{}),...(typeof sourceText158==='string'?{sourceText158}:{}),...(Array.isArray(headings159)?{headings159}: {})};
   // Atomic put: only a successfully generated answer overwrites the old one.
   await run('readwrite',s=>s.put(record));
   if(typeof window!=='undefined')window.dispatchEvent(new CustomEvent('studybook-simple-saved',{detail:{bookId:record.bookId,label:record.label}}));
@@ -57,4 +57,14 @@ export async function deleteSimplePagesForBookV50(bookId){
     tx.onerror=()=>{db.close();reject(tx.error);};
     tx.onabort=()=>{db.close();reject(tx.error);};
   });
+}
+
+export async function restoreSimpleEdition159(bookId,baseline=[]){
+ const db=await openDb();return new Promise((resolve,reject)=>{
+  const tx=db.transaction(STORE,'readwrite'),s=tx.objectStore(STORE);
+  const cursor=s.index('byBook').openCursor(clean(bookId));
+  cursor.onsuccess=()=>{const c=cursor.result;if(c){if(!String(c.value.label).includes(' · Sintesi generale'))c.delete();c.continue();}else for(const row of baseline)if(row.bookId===bookId&&!String(row.label).includes(' · Sintesi generale'))s.put(row);};
+  tx.oncomplete=()=>{db.close();if(typeof window!=='undefined')window.dispatchEvent(new CustomEvent('studybook-simple-saved',{detail:{bookId}}));resolve();};
+  tx.onerror=()=>{db.close();reject(tx.error);};tx.onabort=()=>{db.close();reject(tx.error);};
+ });
 }

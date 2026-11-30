@@ -1,3 +1,4 @@
+import {TITLE_RGB159,SUBTITLE_RGB159,TERM_RGB159} from './studyPresentationV159.js';
 import {jsPDF} from 'jspdf';
 import {deliverBlob} from './fileDelivery.js';
 import {composeExplainedSheetsV122} from './explainedLayoutV122.js';
@@ -14,7 +15,7 @@ function richLine(pdf,line,x,y,size){
  let cursor=x;
  for(const run of Array.isArray(line)?line:readingRunsV148(line)){
   pdf.setFont('helvetica',run.kind==='plain'?'normal':'bold');
-  pdf.setTextColor(32,33,36);
+  pdf.setTextColor(...(run.kind==='plain'?[32,33,36]:TERM_RGB159));
   pdf.setFontSize(size);pdf.text(run.text,cursor,y);
   cursor+=pdf.getTextWidth(run.text);
  }
@@ -100,7 +101,7 @@ export async function exportExplainedPdfV122(book,fileName,{
   for(const row of sheet.rows){
    const heading=row.kind==='chapter-title'||row.kind==='section-title';
    const font=heading?'heading':'body',size=metrics[font];
-   pdf.setTextColor(...(heading?READING_BLUE_RGB_V148:[32,33,36]));
+   pdf.setTextColor(...(heading?(row.kind==='chapter-title'?TITLE_RGB159:SUBTITLE_RGB159):[32,33,36]));
    let textY=row.y+size*25.4/72;
    for(const line of row.lines){
     if(heading){pdf.setFont('helvetica','bold');pdf.setFontSize(size);pdf.text(clean(line),margin,textY);}
@@ -109,7 +110,7 @@ export async function exportExplainedPdfV122(book,fileName,{
    }
    let sideY=row.y+metrics.glossaryTitle*25.4/72;
    for(const note of row.notes||[]){
-    pdf.setTextColor(32,33,36);pdf.setFont('helvetica','bold');pdf.setFontSize(metrics.glossaryTitle);
+    pdf.setTextColor(...TERM_RGB159);pdf.setFont('helvetica','bold');pdf.setFontSize(metrics.glossaryTitle);
     const titleLines=note.titleLines||measuredWrapV148(pdf,note.term,sheet.glossaryWidth,'glossary-title',{},metrics);
     for(const line of titleLines){pdf.text(clean(line),asideX,sideY);sideY+=metrics.glossaryTitleLine;}
     pdf.setTextColor(32,33,36);pdf.setFont('helvetica','normal');pdf.setFontSize(metrics.glossary);

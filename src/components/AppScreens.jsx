@@ -286,7 +286,7 @@ export function LibraryScreen({ items, accessibility,onOpenGlobal,onRepeatVersio
       <button type="button" className="sb-library-folder-back" onClick={()=>setView('all')}>← Torna alle categorie</button>
       <h2 className="sb-library-folder-heading">{categories.find(x=>x.id===view)?.title||'Libri'}</h2>
       {reworkMessage&&<p role="status" className="sb-library-folder-status">{reworkMessage}</p>}
-      {view === 'global' ? <GlobalLibraryV152 items={items} accessibility={accessibility} onOpen={onOpenGlobal} onRepeat={onRepeatVersion} onRefresh={()=>setGlobalBooks(n=>Math.max(0,n-1))}/> : view === 'simple' ? <SimplePagesLibraryV50 items={items} /> :
+      {view === 'global' ? <GlobalLibraryV152 items={items} accessibility={accessibility} onOpen={onOpenGlobal} onRepeat={onRepeatVersion} onRefresh={()=>setGlobalBooks(n=>Math.max(0,n-1))}/> : view === 'simple' ? <SimplePagesLibraryV50 items={items} accessibility={accessibility}/> :
        view === 'scans' ? <ScannerArchive {...scannerProps} onBack={() => setView('all')} backLabel="← Torna alla Libreria" /> :
        view === 'pending'?<div className="sb-rework-book-list">
         {pendingBooks.length?pendingBooks.map(item=>{

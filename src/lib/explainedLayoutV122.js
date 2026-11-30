@@ -1,5 +1,6 @@
 // LAB122 deterministic 70/30 mirror layout. Gemini NEVER decides paper breaks.
 // Original pages are anchors; overflow is emitted only as bis, tris, quater...
+import {breakBefore159} from './studyPresentationV159.js';
 import {continuationLabel} from './libroSpecchioV35.js';
 import {originalExplainedPagesV122,isVerifiedExplainedPageV125} from './explainedPolicyV122.js';
 import {EXPLAINED_POLICY_V126,EXPLAINED_AUDIT_V126,
@@ -135,7 +136,7 @@ export function composeExplainedSheetsV122(book,{
    }
   }
   if(rows.length===0)rows.push({kind:'empty',text:''});
-  for(const row of rows){
+  const measured=rows.map(row=>{
    const heading=row.kind==='chapter-title'||row.kind==='section-title';
    const font=heading?'heading':'body';
    const lines=wrapText(clean(row.text),textWidth,font,{raw:row.text,glossary:row.notes||[]});
@@ -152,10 +153,14 @@ export function composeExplainedSheetsV122(book,{
      code:'V122_ROW_TOO_TALL',page:original.label});
     // Never truncate content or silently place a glossary-only sheet.
    }
-   if(currentY+rowHeight>maxY&&sheet.rows.length>0){
+   return {...row,lines,notes:sideNotes,height:rowHeight,heading};
+  });
+  for(let i=0;i<measured.length;i++){
+   const row=measured[i],rowHeight=row.height;
+   if(breakBefore159(measured,i,currentY-top,maxY-top)&&sheet.rows.length>0){
     sheet=newSheet();currentY=top;
    }
-   sheet.rows.push({...row,lines,notes:sideNotes,y:currentY,height:rowHeight});
+   sheet.rows.push({...row,y:currentY});
    currentY+=rowHeight;
   }
  }

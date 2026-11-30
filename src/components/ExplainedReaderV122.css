@@ -213,3 +213,9 @@
 .sb-glossary-content156 header button{border:1px solid #cadcec;background:#eef7ff;border-radius:10px;color:#1767ab;min-width:44px;min-height:44px;font-size:24px;}
 .sb-glossary-dialog156 p{margin:12px 0 0;font-weight:400;}
 .sb-glossary-recovery156{grid-column:1/-1;font-size:13px;}
+
+/* LAB159: one visual hierarchy across study readers. */
+.sb-explained-reader .sb-explained-paragraph h2{color:#174678;font-weight:800;}
+.sb-explained-reader .sb-explained-paragraph h3{color:#2979b9;font-weight:800;}
+.sb-explained-reader .sb-term148,.sb-explained-reader .sb-bold148,.sb-mobile-reader156 .sb-term156,.sb-glossary-content156 header strong{color:#000;font-weight:800;}
+.sb-explained-reader .sb-explained-paragraph{break-inside:avoid;}
