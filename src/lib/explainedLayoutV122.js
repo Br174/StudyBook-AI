@@ -132,7 +132,7 @@ export function composeExplainedSheetsV122(book,{
     const segment=record.segments.find(x=>x.id===segments[i].id);
     if(!segment){issues.push('V122_MISSING_SEGMENT:'+original.id);continue;}
     for(const sentence of sentenceUnits(record?.review?.sourceTextFallback===true?flowWrappedSourceV150(segment.text):segment.text))
-     rows.push({kind:'paragraph',text:sentence,notes:noteFor(sentence)});
+     rows.push({kind:'paragraph',text:sentence,notes:noteFor(sentence),concept159:i});
    }
   }
   if(rows.length===0)rows.push({kind:'empty',text:''});
@@ -157,7 +157,7 @@ export function composeExplainedSheetsV122(book,{
   });
   for(let i=0;i<measured.length;i++){
    const row=measured[i],rowHeight=row.height;
-   if(breakBefore159(measured,i,currentY-top,maxY-top)&&sheet.rows.length>0){
+   if((printMetrics?breakBefore159(measured,i,currentY-top,maxY-top):currentY+rowHeight>maxY)&&sheet.rows.length>0){
     sheet=newSheet();currentY=top;
    }
    sheet.rows.push({...row,y:currentY});

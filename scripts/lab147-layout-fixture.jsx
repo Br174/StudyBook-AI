@@ -5,6 +5,8 @@ import {HomeDashboardV16} from '../src/components/HomeDashboardV16.jsx';
 import {BottomNav,LibraryScreen,StudioScreen,SettingsScreen} from '../src/components/AppScreens.jsx';
 import IndependentBookV146 from '../src/components/IndependentBookV146.jsx';
 import ScannerCropV145 from '../src/components/ScannerCropV145.jsx';
+import StopWork159 from '../src/components/StopWorkV159.jsx';
+import SimpleBookReader159 from '../src/components/SimpleBookReaderV159.jsx';
 import {RichText,GlossaryDialog156} from '../src/components/ExplainedReaderV122.jsx';
 import {readerCssVariables} from '../src/lib/accessibility.js';
 import {EXPLAINED_POLICY_V126} from '../src/lib/explainedStagesV126.js';
@@ -34,6 +36,8 @@ function Typography156(){
 window.renderLab147=async screen=>{
  let content;
  if(screen==='typography')content=<Typography156/>;
+ if(screen==='stop159')content=<StopWork159 label="Riassunto al 50%" onStop={async mode=>{window.stopMode159=mode;}}/>;
+ if(screen==='simple159')content=<SimpleBookReader159 id="fixture159" title="Diritto" records={[{label:'1',text:'# Capitolo I\n## Il diritto naturale\nLa validità e l’efficacia.',headings159:[]},{label:'2',text:'Seconda pagina.',headings159:[]}]} accessibility={settings} onClose={no} onPdf={no}/>;
  if(screen==='home')content=<HomeDashboardV16 status="Gemini · correzione automatica ciclo 2/2" libraryItems={items} generating importing={false} fileName={title} sourceFormat="pdf" documentData={source} progressPercent={73} workPhase="gemini" currentBookId="b0" progressStudyBook={{...raw,editionsV36:{...raw.editionsV36,totalChunkVariants:653,verifiedChunkVariants:479,acceptedWithReserveV127:97,draftUnitsSaved:653}}}/>;
  if(screen==='library')content=<LibraryScreen items={items} initialView="all" onOpenBook={no}/>;
  if(screen==='studio')content=<StudioScreen studyBook={{...raw,explainedV122:true,editionReadiness:{partial:false,readyPages:44}}} fileName={name} sourceData={source} accessibility={settings} onRead={no} onStudy={no} onExport={no}/>;

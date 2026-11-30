@@ -29,7 +29,7 @@ export default function SimplePagesLibraryV50({items=[],accessibility}){
     finally{setBusy(false);setPdfProgress('');}
   }
   const deepPages=pages.filter(p=>!String(p.label).includes(' · Sintesi generale')),globalPages=pages.filter(p=>String(p.label).includes(' · Sintesi generale'));
-  if(reader)return <><SimpleBookReader159 id={selected+(reader.global?':global':':deep')} title={selectedBook?.title||'Libro'} records={reader.global?globalPages:deepPages} accessibility={accessibility} initialStudy={reader.study} onClose={()=>setReader(null)} onPdf={()=>void pdf(reader.global?globalPages:deepPages)}/>{pdfProgress&&<p role="status">{pdfProgress}</p>}{error&&<p role="alert">{error}</p>}</>;
+  if(reader)return <><SimpleBookReader159 id={selected} title={selectedBook?.title||'Libro'} records={reader.global?globalPages:deepPages} accessibility={accessibility} initialStudy={reader.study} onClose={()=>setReader(null)} onPdf={()=>void pdf(reader.global?globalPages:deepPages)}/>{pdfProgress&&<p role="status">{pdfProgress}</p>}{error&&<p role="alert">{error}</p>}</>;
   return <section className="sb-simple-library" aria-label="Archivio In parole semplici">
     {!selected?<><h2>In parole semplici</h2>
       <p>Una sola spiegazione conservata per pagina, sempre l'ultima completata.</p>

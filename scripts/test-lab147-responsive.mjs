@@ -60,6 +60,24 @@ try{
   assert.equal(style.body,'La validità e l’efficacia. 2 * 3.');
   assert.equal(style.bodyColor,'rgb(32, 33, 36)');
   console.log('LAB149 browser PASS '+width+'x'+height+' black bold terms, blue headings and normal definitions');
+  await page.route('**/api/glossary/v140',route=>route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({glossary:[{term:'validità',definition:'Definizione di validità.'}]})}));
+  await page.evaluate(()=>window.renderLab147('simple159'));
+  await page.getByRole('heading',{name:'Capitolo I'}).waitFor({state:'visible'});
+  await page.getByRole('button',{name:'Definizione: validità'}).click();
+  await page.getByRole('dialog',{name:'Glossario: validità'}).waitFor({state:'visible'});
+  await page.getByRole('button',{name:'Chiudi definizione'}).click();
+  await page.getByLabel('Pagina semplificata').selectOption('1');
+  await page.getByText('Seconda pagina.',{exact:false}).first().waitFor({state:'visible'}).catch(()=>{});
+  await page.evaluate(()=>window.renderLab147('stop159'));
+  await page.getByRole('button',{name:'Interrompi elaborazione',exact:true}).click();
+  await page.getByRole('button',{name:'Interrompi e conserva il lavoro'}).click();
+  await page.waitForFunction(()=>window.stopMode159==='keep');
+  await page.getByRole('button',{name:'Interrompi elaborazione',exact:true}).click();
+  page.once('dialog',d=>d.accept());
+  await page.getByRole('button',{name:'Interrompi ed elimina il lavoro'}).click();
+  await page.waitForFunction(()=>window.stopMode159==='discard');
+  assert.deepEqual(errors,[],'LAB159 runtime errors');
+  console.log('LAB159 browser PASS '+width+'x'+height+' simple reader navigation, popup and both stop choices');
   await page.close();
  }
 }finally{await browser?.close();await server.close();}

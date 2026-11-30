@@ -19,6 +19,7 @@ export default function useAutoSimpleV158({profileId,items,blocked,onError}){
   try{update(rows=>rows.some(x=>x.id===id)?rows.map(x=>x.id===id?{...x,done:false,retryAt:0,manual:false,userPaused159:false}:x):[...rows,{id,profileId:profile,retryAt:0}]);}
   catch(e){onError?.('In parole semplici: ripresa non salvata. '+e.message);}
  }
+ function suppress(id){try{update(rows=>rows.some(x=>x.id===id)?rows.map(x=>x.id===id?{...x,done:true,manual:true,userPaused159:false}:x):[...rows,{id,profileId,done:true,manual:true}]);}catch(e){onError?.(e.message);}}
  function remove(id){try{update(rows=>rows.filter(x=>x.id!==id));}catch(e){onError?.(e.message);}}
  function retry(id){try{update(rows=>rows.map(x=>x.id===id?{...x,done:false,retryAt:0,manual:false,userPaused159:false}:x));wake(n=>n+1);}catch(e){onError?.(e.message);}}
  async function stop(id,mode){
@@ -82,5 +83,5 @@ export default function useAutoSimpleV158({profileId,items,blocked,onError}){
   return()=>{live=false;clearTimeout(timer);document.removeEventListener('visibilitychange',visible);};
  },[profileId,blocked,jobs,tick]);
  useEffect(()=>{if(status||active.current)return;const job=jobs.find(x=>x.profileId===profileId&&x.userPaused159);if(job)setStatus({bookId:job.id,title:items.find(x=>x.id===job.id)?.fileName||'Libro',running:false,suspended:true,error:'Elaborazione sospesa volontariamente. Riprendi quando desideri.'});},[jobs,items,profileId,status]);
- return {register,remove,retry,stop,status,active};
+ return {register,remove,retry,stop,suppress,status,active};
 }

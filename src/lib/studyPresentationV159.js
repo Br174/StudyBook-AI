@@ -20,6 +20,8 @@ export function studyBlocks159(text,headings=[]){
 export function keepGroup159(rows,start,capacity){
  let end=start+1;
  if(rows[start]?.heading){while(end<rows.length&&rows[end].heading)end++;if(end<rows.length)end++;}
+ const group=rows[end-1]?.concept159;
+ if(group!==undefined)while(end<rows.length&&rows[end].concept159===group&&!rows[end].heading)end++;
  const total=rows.slice(start,end).reduce((n,r)=>n+r.height,0);
  return total<=capacity?total:rows[start].height;
 }

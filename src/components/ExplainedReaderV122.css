@@ -224,3 +224,5 @@
 .sb-stop-dialog159{box-sizing:border-box;width:min(440px,calc(100% - 32px));border:1px solid #d5dfe8;border-radius:20px;padding:20px;color:#203149;background:#fff;max-height:85vh;overflow:auto;}
 .sb-stop-dialog159::backdrop{background:#152c4266;}
 .sb-stop-dialog159 button{display:block;width:100%;min-height:44px;margin:8px 0;border-radius:14px;padding:10px;font:inherit;}
+
+.sb-stop-float159{position:fixed;z-index:11000;left:50%;bottom:82px;transform:translateX(-50%);width:min(calc(100% - 24px),420px);pointer-events:none;}.sb-stop-float159 button{pointer-events:auto;box-shadow:0 3px 12px #16324c33;}

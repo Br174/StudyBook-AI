@@ -18,7 +18,7 @@ export function GlobalReaderV152({id,state,accessibility,onClose}){
  const [glossary,setGlossary]=useState([]),[term,setTerm]=useState(null),[glossaryError,setGlossaryError]=useState(''),[glossaryBusy,setGlossaryBusy]=useState(false),[retry,setRetry]=useState(0);
  const [simple,setSimple]=useState(null),[simpleBusy,setSimpleBusy]=useState(false),[simpleError,setSimpleError]=useState(''),[pdfStatus,setPdfStatus]=useState('');
  const owner='global:'+id,voice=useReadingVoiceV151(owner),p=state.pages[index],style=readerCssVariables(accessibility);
- const items=useMemo(()=>state.pages.map(x=>({label:String(x.label),text:[x.title,x.text].filter(Boolean).map(visibleReadingTextV148).join('\n')})),[state]);
+ const items=useMemo(()=>state.pages.map(x=>({label:String(x.label),text:[x.title,...studyBlocks159(x.text).map(b=>b.text)].filter(Boolean).map(visibleReadingTextV148).join('\n')})),[state]);
  const requestRef=React.useRef(null),pdfRef=React.useRef(null),pageRef=React.useRef(''),simpleRef=React.useRef(null);
  const pageKey=String(p.label);pageRef.current=pageKey;
  useEffect(()=>()=>{requestRef.current?.abort();pdfRef.current?.abort();},[]);
@@ -55,6 +55,7 @@ export function GlobalReaderV152({id,state,accessibility,onClose}){
  }
  const studyBook=useMemo(()=>({chapters:state.pages.map((x,i)=>({title:x.title||'Pagina '+x.label,pageStart:i+1,paragraphs:[{original:x.text,summary:x.text,dsaSummary:x.text,sourcePageStart:i+1,sourcePageEnd:i+1,glossary:[]}]}))}),[state]);
  if(study)return <StudyMode book={studyBook} sourceBook={studyBook} bookTitle={state.title} bookId={owner} initialMode="study" chapterIndex={chapter} onChapterChange={setChapter} accessibility={accessibility} dsaMode={true} onClose={()=>setStudy(false)}/>;
+ let blockOffset=p.title?visibleReadingTextV148(p.title).length+1:0;
  return <section className="sb-explained-reader sb-mobile-reader156 sb-global-reader157" style={style} aria-label="Sintesi generale">
   <header className="sb-explained-toolbar">
    <div className="sb-global157-top"><button type="button" onClick={onClose}>← Indietro</button><strong>Sintesi generale</strong><button type="button" disabled={!!pdfStatus} onClick={()=>void pdf()}>PDF</button></div>
@@ -65,7 +66,7 @@ export function GlobalReaderV152({id,state,accessibility,onClose}){
   <article className="sb-explained-sheet sb-global157-sheet">
    <header className="sb-explained-pagehead sb-voice-heading151"><strong>{state.title} · Pagina {p.label}</strong><VoiceButtonV151 playing={voice.playing&&voice.owner===owner&&voice.mode==='global'} onClick={()=>toggleVoiceV151({state:voice,owner,mode:'global',items,label:p.label,offset,settings:accessibility,title:state.title})}/></header>
    {state.missing?.length>0&&<p role="status">Sintesi del testo disponibile: {state.missing.length} pagine originali prive di testo.</p>}
-   <div className="sb-explained-body"><div className="sb-explained-paragraph"><h2><VoiceWordsV151 text={visibleReadingTextV148(p.title)} selected={offset} onSelect={setOffset}/></h2>{studyBlocks159(p.text).map((b,i)=>b.kind==='chapter-title'?<h2 key={i}>{visibleReadingTextV148(b.text)}</h2>:b.kind==='section-title'?<h3 key={i}>{visibleReadingTextV148(b.text)}</h3>:<p key={i} style={{whiteSpace:'pre-wrap'}}><RichText value={b.text} glossary={glossary} onTerm={setTerm}/></p>)}</div></div>
+   <div className="sb-explained-body"><div className="sb-explained-paragraph"><h2><VoiceWordsV151 text={visibleReadingTextV148(p.title)} selected={offset} onSelect={setOffset}/></h2>{studyBlocks159(p.text).map((b,i)=>{const at=blockOffset;blockOffset+=visibleReadingTextV148(b.text).length+1;return b.kind==='chapter-title'?<h2 key={i}><VoiceWordsV151 text={visibleReadingTextV148(b.text)} base={at} selected={offset} onSelect={setOffset}/></h2>:b.kind==='section-title'?<h3 key={i}><VoiceWordsV151 text={visibleReadingTextV148(b.text)} base={at} selected={offset} onSelect={setOffset}/></h3>:<p key={i} style={{whiteSpace:'pre-wrap'}}><RichText value={b.text} glossary={glossary} onTerm={setTerm} base={at} selected={offset} onWord={setOffset}/></p>;})}</div></div>
    {glossaryBusy&&<small role="status">Preparo le definizioni…</small>}
    {glossaryError&&<div className="sb-explained-glossary-request"><p role="alert">{glossaryError}</p><button type="button" onClick={()=>setRetry(n=>n+1)}>Riprova definizioni</button></div>}
    {pdfStatus&&<p role="status">{pdfStatus}</p>}

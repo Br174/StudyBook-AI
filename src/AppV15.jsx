@@ -1463,12 +1463,12 @@ export default function AppV14() {
   async function finishDeepStop159(){
     const stop=deepStop159.current;if(!stop)return;
     try{
-      const id=stop.id||deepRun159.current?.id;
-      if(id){setPausedDeep159(id,true);if(stop.mode==='discard'){
+      const id=deepRun159.current?.id||stop.id;
+      if(id){setPausedDeep159(id,true);if(stop.mode==='discard'&&(!deepRun159.current||deepRun159.current.wrote)){
         const baseline=await loadResumeState(deepBaselineKey159(id));
         await restoreDeepEdition159(id,baseline?.book||null);
         await deleteResumeState(deepBaselineKey159(id));
-        simple158.remove(id);
+        simple158.suppress(id);
         if(libraryId===id||deepRun159.current?.id===id){setStudyBook(baseline?.book||null);setProgress({done:0,total:0});}
         setResumeCandidate(old=>old?.id===id?null:old);
       }}
@@ -1479,7 +1479,7 @@ export default function AppV14() {
   }
   async function stopDeep159(mode){
     if(deepStop159.current)throw Error('Interruzione già in corso.');
-    const id=deepRun159.current?.id||libraryId||resumeCandidate?.id;
+    const id=deepRun159.current?.id||(currentIncomplete?libraryId:resumeCandidate?.id);
     if(!id)throw Error('Identità del libro non disponibile.');
     setPausedDeep159(id,true);setStopRevision159(n=>n+1);restartRequestedRef.current=false;
     const promise=new Promise((resolve,reject)=>{deepStop159.current={id,mode,resolve,reject};});
@@ -1492,7 +1492,7 @@ export default function AppV14() {
     if (!sourceData || generating || simple158.active.current) return null;
     let generatedDraft = null;
     const startId=existingLibraryId||libraryId;
-    deepRun159.current={id:startId};
+    deepRun159.current={id:startId,wrote:false};
     if(startId)setPausedDeep159(startId,false);
     setGenerating(true);
     setWorkPhase('preparing');
@@ -1621,6 +1621,8 @@ export default function AppV14() {
            ' pagine conformi e '+(priorMatch.draftedPages||0)+' bozze; nessuna ricompressione da zero'
           :'Lettura originale completata localmente · avvio riscrittura al 50% con una sola chiamata Gemini per blocco');
         navigateTo('studio');
+        if(deepStop159.current)return null;
+        deepRun159.current.wrote=true;
         const firstSaved=await persistBook(explained,sourceData,sourceName,existingLibraryId||libraryId,
           sourceData.sourceFormat==='pdf'?sourceFileForPdf||undefined:sourceData.sourceFormat==='epub'?sourceFileForEpub||sourceFile:undefined);
         if(!firstSaved){
@@ -1811,7 +1813,7 @@ export default function AppV14() {
   async function finishGlobalStop159(job,count,deep){
     const stop=globalStop159.current;if(!stop)return false;
     try{
-      if(stop.mode==='discard'){await discardGlobalDraft159(job.id);await clearGlobalPending154();setGlobalJob152(null);setStatus('Elaborazione sintesi eliminata · altre versioni conservate');}
+      if(stop.mode==='discard'){const run=globalRun159.current;await discardGlobalDraft159(job.id,run?.hasPrior159?run.prior159:undefined);await clearGlobalPending154();setGlobalJob152(null);setStatus('Elaborazione sintesi eliminata · altre versioni conservate');}
       else{const pending={id:job.id,profileId:activeProfileId,repeat:job.repeat,count,deep,pause:null,manual159:true};if(!await saveResumeState(pendingGlobalKey154,pending))throw Error('Checkpoint di sospensione non salvato.');globalPendingRef154.current=pending;setGlobalJob152({...job,busy:false,error:'Elaborazione sospesa volontariamente. Riprendi quando desideri.',pause:null,stage154:count===null?'analysis':'write',count154:count,deep153:deep,state:await readGlobalDraftV152(job.id)||job.state});}
       stop.resolve?.();
     }catch(e){stop.reject?.(e);setError(e.message);}finally{globalStop159.current=null;}
@@ -1840,6 +1842,8 @@ export default function AppV14() {
     setGlobalJob152(job);
     const controller=new AbortController();globalRun159.current=controller;
     try{
+      controller.prior159=await readGlobalV152(id);controller.hasPrior159=true;
+      if(controller.signal.aborted)throw Error('Elaborazione sospesa.');
       const state=await prepareGlobalV152(id,source,title,{signal:controller.signal,onProgress:progress=>setGlobalJob152(old=>({...old,progress}))});
       if(await finishGlobalStop159(job,null,!repeat))return;
       await clearGlobalPending154();
@@ -1868,6 +1872,8 @@ export default function AppV14() {
     globalLock152.current=true;job={...job,deep153:deep,count154:count,stage154:'write',pause:null};setGlobalJob152({...job,busy:true,error:'',progress:'Creazione sintesi…'});
     const controller=new AbortController();globalRun159.current=controller;
     try{
+      controller.prior159=await readGlobalV152(job.id);controller.hasPrior159=true;
+      if(controller.signal.aborted)throw Error('Elaborazione sospesa.');
       const state=await writeGlobalV152(job.id,job.state,count,{signal:controller.signal,repeat:job.repeat,onProgress:progress=>setGlobalJob152(old=>({...old,progress}))});
       if(await finishGlobalStop159(job,count,deep))return;
       globalRun159.current=null;
@@ -2051,7 +2057,7 @@ export default function AppV14() {
         return;
       }
       simple158.register(targetId,record?.profileId||activeProfileId);
-      deepRun159.current={id:targetId};
+      deepRun159.current={id:targetId,wrote:true};
       resumeExecutionRef.current=true;
       setGenerating(true);setWorkPhase('gemini');setError('');
       let latest=current;
@@ -2954,8 +2960,8 @@ export default function AppV14() {
       <input ref={documentFileInputRef} type="file" hidden accept=".pdf,.docx,.epub,.txt,.html,.htm,.rtf,.odt,.md,.markdown,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/epub+zip,application/rtf,application/vnd.oasis.opendocument.text,text/plain,text/html,text/markdown" onChange={handleFile} />
       {error && <div className="error-box sb-global-error">{error}</div>}
       {((processingBusy146&&!simpleRunning158)||queueCount146>0)&&<button className="sb-job146" onClick={()=>{setIndependent146(null);navigateTo('studio')}}><strong>{fileName||'Elaborazione in corso'}</strong><span>{progressPercent}% · {queueCount146?queueCount146+' in coda':'Avanzamento'}</span></button>}
-      {!globalJob152&&!simpleRunning158&&(generating||currentIncomplete&&!pausedCurrent159||resumeCandidate&&!pausedDeep159(resumeCandidate.id))&&<StopWork159 label="Riassunto al 50%" onStop={stopDeep159}/>}
-      {simple158.status&&<div className="sb-job146" role="status" style={{display:'block',whiteSpace:'normal'}}><strong>{simple158.status.title} · In parole semplici</strong><span style={{display:'block'}}>{simple158.status.done}/{simple158.status.total} pagine · {simple158.status.running?'Elaborazione automatica':simple158.status.complete?'Completato':'In attesa'}</span><progress max={Math.max(1,simple158.status.total||0)} value={simple158.status.done||0} style={{width:'100%'}}/>{!simple158.status.complete&&!simple158.status.suspended&&<StopWork159 label="In parole semplici" onStop={mode=>simple158.stop(simple158.status.bookId,mode)}/>} {simple158.status.error&&<><small>{simple158.status.error}</small><button type="button" onClick={()=>simple158.retry(simple158.status.bookId)}>Riprendi</button></>}{simple158.status.complete&&simple158.status.unreadable?.length>0&&<small> Pagine senza testo disponibile: {simple158.status.unreadable.join(', ')}</small>}</div>}
+      {!globalJob152&&!simpleRunning158&&(generating||currentIncomplete&&!pausedCurrent159||resumeCandidate&&!pausedDeep159(resumeCandidate.id))&&<div className="sb-stop-float159"><StopWork159 label="Riassunto al 50%" onStop={stopDeep159}/></div>}
+      {simple158.status&&<div className="sb-job146" role="status" style={{display:'block',whiteSpace:'normal'}}><strong>{simple158.status.title} · In parole semplici</strong><span style={{display:'block'}}>{simple158.status.done}/{simple158.status.total} pagine · {simple158.status.running?'Elaborazione automatica':simple158.status.complete?'Completato':'In attesa'}</span><progress max={Math.max(1,simple158.status.total||0)} value={simple158.status.done||0} style={{width:'100%'}}/>{!simple158.status.complete&&!simple158.status.suspended&&<div className="sb-stop-float159"><StopWork159 label="In parole semplici" onStop={mode=>simple158.stop(simple158.status.bookId,mode)}/></div>} {simple158.status.error&&<><small>{simple158.status.error}</small><button type="button" onClick={()=>simple158.retry(simple158.status.bookId)}>Riprendi</button></>}{simple158.status.complete&&simple158.status.unreadable?.length>0&&<small> Pagine senza testo disponibile: {simple158.status.unreadable.join(', ')}</small>}</div>}
       {queueNotice146&&<div role="status" className="sb-job146">{queueNotice146}<button onClick={()=>setQueueNotice146('')}>×</button></div>}
       {queuedPause146&&<button className="sb-job146" onClick={()=>setQueuedPause146(false)}>Riprova coda salvata</button>}
 

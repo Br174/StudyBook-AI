@@ -62,8 +62,8 @@ jobs:
       VITE_STUDYBOOK_GEOMETRY_V78: '1'
       WRANGLER_SEND_METRICS: 'false'
       STUDYBOOK_APPLICATION_ID: it.studybook.ai.lab.trial142
-      STUDYBOOK_VERSION_CODE: '2026115901'
-      STUDYBOOK_VERSION_NAME: 0.3.159-permanent.1
+      STUDYBOOK_VERSION_CODE: '2026115902'
+      STUDYBOOK_VERSION_NAME: 0.3.159-permanent.2
     steps:
       - name: Require owner-provisioned permanent backup password
         env:
