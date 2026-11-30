@@ -37,11 +37,11 @@ try{
   const style=await page.evaluate(()=>{
    const root=document.querySelector('.sb-explained-reader');
    const nodes=[...root.querySelectorAll('h2,h3,.sb-term148')];
-   return {nodes:nodes.map(e=>({text:e.textContent,term:e.matches('.sb-term148,.sb-explained-definition>strong'),color:getComputedStyle(e).color,weight:Number(getComputedStyle(e).fontWeight)})),body:root.querySelector('.sb-explained-body p').textContent,bodyColor:getComputedStyle(root.querySelector('.sb-explained-body p')).color,sidebar:root.querySelector('.sb-explained-sidebar')!==null,fontSize:parseFloat(getComputedStyle(root.querySelector('.sb-explained-body')).fontSize)};
+   return {nodes:nodes.map(e=>({text:e.textContent,term:e.matches('.sb-term148,.sb-explained-definition>strong'),sub:e.matches('h3'),color:getComputedStyle(e).color,weight:Number(getComputedStyle(e).fontWeight)})),body:root.querySelector('.sb-explained-body p').textContent,bodyColor:getComputedStyle(root.querySelector('.sb-explained-body p')).color,sidebar:root.querySelector('.sb-explained-sidebar')!==null,fontSize:parseFloat(getComputedStyle(root.querySelector('.sb-explained-body')).fontSize)};
   });
   assert.equal(style.nodes.length,4);
   assert.equal(style.nodes.filter(n=>n.term).length,2);
-  assert.ok(style.nodes.every(n=>n.color===(n.term?'rgb(0, 0, 0)':(n.text==='La disciplina'?'rgb(41, 121, 185)':'rgb(23, 70, 120)'))&&n.weight>=700),JSON.stringify(style));
+  assert.ok(style.nodes.every(n=>n.color===(n.term?'rgb(0, 0, 0)':(n.sub?'rgb(41, 121, 185)':'rgb(23, 70, 120)'))&&n.weight>=700),JSON.stringify(style));
   assert.equal(style.sidebar,false);
   await page.getByRole('button',{name:'Definizione: validità'}).click();
   const dialog=page.getByRole('dialog',{name:'Glossario: validità'});

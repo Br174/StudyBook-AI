@@ -403,3 +403,12 @@ export async function deleteLibraryVersion(id, version) {
   }
   return true;
 }
+
+export async function restoreDeepEdition159(id,baseline){
+ const record=await getLibraryBook(id);if(!record)return false;
+ const s=baseline?.editionsV36;
+ const next={...record,studyBook:baseline||null,updatedAt:new Date().toISOString(),metadata:{...record.metadata,hasProcessed:!!baseline,geminiEditionIncomplete:!!s&&!s.complete,geminiEditionVerified:s?.verifiedChunkVariants||0,geminiEditionDrafted:s?.draftUnitsSaved||0,geminiEditionTotal:s?.totalChunkVariants||0}};
+ await withStore([BOOKS_STORE,SUMMARIES_STORE,CHECKPOINTS_STORE],'readwrite',(store,tx)=>{
+  tx.objectStore(SUMMARIES_STORE).put(libraryBookSummary(next));tx.objectStore(CHECKPOINTS_STORE).delete(id);return store.put(next);
+ });return true;
+}

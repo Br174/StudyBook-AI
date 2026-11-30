@@ -1,8 +1,8 @@
-name: LAB158 automatic simple pages after 50 percent - signed Android delivery
+name: LAB159 complete simple reader, manual stops and layout - signed Android delivery
 on:
   push:
     branches:
-      - trial/studybook-lab158-auto-simple-after-50-20261130
+      - trial/studybook-lab159-full-simple-stop-layout-20261130
   workflow_dispatch:
 permissions:
   contents: read
@@ -24,7 +24,7 @@ jobs:
       - name: Build web assets required by Cloudflare tests
         run: npm run build
       - name: Reading typography and PDF regression
-        run: node scripts/test-lab158-auto-simple.mjs && node scripts/test-lab157-global-reader.mjs && node scripts/test-lab156-reader-preferences.mjs && node scripts/test-lab155-quota.mjs && node scripts/test-lab154-auto-resume.mjs && node scripts/test-lab153-synthesis.mjs && node scripts/test-lab152-global.mjs && node scripts/test-lab151-voice.mjs && node scripts/test-lab150-glossary-recovery.mjs && node scripts/test-lab148-reading.mjs && node scripts/test-lab122-pdf-render.mjs
+        run: node scripts/test-lab159-study-stop.mjs && node scripts/test-lab158-auto-simple.mjs && node scripts/test-lab157-global-reader.mjs && node scripts/test-lab156-reader-preferences.mjs && node scripts/test-lab155-quota.mjs && node scripts/test-lab154-auto-resume.mjs && node scripts/test-lab153-synthesis.mjs && node scripts/test-lab152-global.mjs && node scripts/test-lab151-voice.mjs && node scripts/test-lab150-glossary-recovery.mjs && node scripts/test-lab148-reading.mjs && node scripts/test-lab122-pdf-render.mjs
       - name: Real browser mobile layout checks
         run: |
           npm install --no-save --package-lock=false --ignore-scripts --no-audit --no-fund playwright@1.51.1
@@ -62,8 +62,8 @@ jobs:
       VITE_STUDYBOOK_GEOMETRY_V78: '1'
       WRANGLER_SEND_METRICS: 'false'
       STUDYBOOK_APPLICATION_ID: it.studybook.ai.lab.trial142
-      STUDYBOOK_VERSION_CODE: '2026115801'
-      STUDYBOOK_VERSION_NAME: 0.3.158-permanent.1
+      STUDYBOOK_VERSION_CODE: '2026115901'
+      STUDYBOOK_VERSION_NAME: 0.3.159-permanent.1
     steps:
       - name: Require owner-provisioned permanent backup password
         env:
@@ -107,7 +107,7 @@ jobs:
           yes | "$SDKMANAGER" --licenses >/dev/null || true
           "$SDKMANAGER" "platforms;android-36" "build-tools;36.0.0"
           test ! -e android
-          node --input-type=module -e 'import {readFileSync,writeFileSync} from "node:fs"; const p="capacitor.config.json",x=JSON.parse(readFileSync(p,"utf8")); if(x.appId!=="it.studybook.ai.lab")process.exit(1); x.appId="it.studybook.ai.lab.trial142"; x.appName="StudyBook AI 158"; writeFileSync(p,JSON.stringify(x,null,2)+"\n");'
+          node --input-type=module -e 'import {readFileSync,writeFileSync} from "node:fs"; const p="capacitor.config.json",x=JSON.parse(readFileSync(p,"utf8")); if(x.appId!=="it.studybook.ai.lab")process.exit(1); x.appId="it.studybook.ai.lab.trial142"; x.appName="StudyBook AI 159"; writeFileSync(p,JSON.stringify(x,null,2)+"\n");'
           npx --no-install cap add android
           npx --no-install cap sync android
           node scripts/prepare-android.mjs
@@ -137,7 +137,7 @@ jobs:
           test "$actual" = "$expected"
           signer="$ANDROID_HOME/build-tools/36.0.0/apksigner"
           mkdir -p delivery
-          apk=delivery/StudyBook-AI-TRIAL-158.apk
+          apk=delivery/StudyBook-AI-TRIAL-159.apk
           "$signer" sign --ks "$dir/permanent.p12" --ks-type PKCS12 --ks-key-alias "$alias" --ks-pass env:SIGNING_PASSWORD --key-pass env:SIGNING_PASSWORD --out "$apk" android/app/build/outputs/apk/release/app-release-unsigned.apk
           "$signer" verify --print-certs "$apk" > "$dir/certificate.txt"
           actual="$(sed -n 's/.*certificate SHA-256 digest: //p' "$dir/certificate.txt" | head -n 1 | tr -d ':[:space:]' | tr '[:lower:]' '[:upper:]')"
@@ -146,18 +146,18 @@ jobs:
           test "$("$analyzer" manifest application-id "$apk")" = "$STUDYBOOK_APPLICATION_ID"
           test "$("$analyzer" manifest version-code "$apk")" = "$STUDYBOOK_VERSION_CODE"
           cd delivery
-          sha256sum StudyBook-AI-TRIAL-158.apk > StudyBook-AI-TRIAL-158.sha256
-          printf 'source=%s\nappId=%s\nversionCode=%s\nsignerSha256=%s\nandroidDeviceTest=PENDING\n' "$GITHUB_SHA" "$STUDYBOOK_APPLICATION_ID" "$STUDYBOOK_VERSION_CODE" "$expected" > StudyBook-AI-TRIAL-158-IDENTITY.txt
-          zip -q StudyBook-AI-TRIAL-158.zip StudyBook-AI-TRIAL-158.apk StudyBook-AI-TRIAL-158.sha256 StudyBook-AI-TRIAL-158-IDENTITY.txt
-          unzip -tq StudyBook-AI-TRIAL-158.zip
-          sha256sum -c StudyBook-AI-TRIAL-158.sha256
+          sha256sum StudyBook-AI-TRIAL-159.apk > StudyBook-AI-TRIAL-159.sha256
+          printf 'source=%s\nappId=%s\nversionCode=%s\nsignerSha256=%s\nandroidDeviceTest=PENDING\n' "$GITHUB_SHA" "$STUDYBOOK_APPLICATION_ID" "$STUDYBOOK_VERSION_CODE" "$expected" > StudyBook-AI-TRIAL-159-IDENTITY.txt
+          zip -q StudyBook-AI-TRIAL-159.zip StudyBook-AI-TRIAL-159.apk StudyBook-AI-TRIAL-159.sha256 StudyBook-AI-TRIAL-159-IDENTITY.txt
+          unzip -tq StudyBook-AI-TRIAL-159.zip
+          sha256sum -c StudyBook-AI-TRIAL-159.sha256
       - name: Publish verified update
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           cd delivery
-          sha256sum -c StudyBook-AI-TRIAL-158.sha256
-          unzip -tq StudyBook-AI-TRIAL-158.zip
-          tag="studybook-trial158-permanent-v1-${GITHUB_SHA:0:12}"
-          gh release create "$tag" StudyBook-AI-TRIAL-158.apk StudyBook-AI-TRIAL-158.zip StudyBook-AI-TRIAL-158.sha256 StudyBook-AI-TRIAL-158-IDENTITY.txt --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "StudyBook LAB158 - automatic simple pages after 50 percent" --notes "Signed update of permanent V1 application family. Global synthesis and no fixed book page limit; Android device acceptance pending." --prerelease
+          sha256sum -c StudyBook-AI-TRIAL-159.sha256
+          unzip -tq StudyBook-AI-TRIAL-159.zip
+          tag="studybook-trial159-permanent-v1-${GITHUB_SHA:0:12}"
+          gh release create "$tag" StudyBook-AI-TRIAL-159.apk StudyBook-AI-TRIAL-159.zip StudyBook-AI-TRIAL-159.sha256 StudyBook-AI-TRIAL-159-IDENTITY.txt --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "StudyBook LAB159 - complete simple reader, manual stops and layout" --notes "Signed update of permanent V1 application family. Global synthesis and no fixed book page limit; Android device acceptance pending." --prerelease

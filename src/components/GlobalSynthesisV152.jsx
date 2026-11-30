@@ -1,3 +1,4 @@
+import StopWork159 from './StopWorkV159.jsx';
 import React,{useEffect,useMemo,useState} from 'react';
 import {readGlobalV152,deleteGlobalV152} from '../lib/globalSynthesisV152.js';
 import {VoiceButtonV151,VoiceWordsV151,useReadingVoiceV151,toggleVoiceV151} from './ReadingVoiceV151.jsx';
@@ -83,7 +84,7 @@ export function GlobalLibraryV152({items,accessibility,onOpen,onRefresh,onRepeat
  useEffect(()=>{let live=true;void Promise.all(items.map(async item=>({item,state:await readGlobalV152(item.id)}))).then(x=>{if(live)setRecords(x.filter(y=>y.state?.complete));});return()=>{live=false};},[items]);
  return <div>{pdfProgress&&<p role="status">{pdfProgress}</p>}{pdfError&&<p role="alert">{pdfError}</p>}{records.length?records.map(({item,state})=><article key={item.id} className="sb-rework-book-card"><strong>{item.fileName}</strong><p>{state.pages.length} pagine · Sintesi generale</p><button onClick={()=>onOpen(item.id,state)}>Leggi / Studia</button><button disabled={!!pdfBusy} onClick={()=>void download(item.id,state)}>Scarica PDF</button><button onClick={()=>onRepeat?.(item.id,'global')}>Ripeti sintesi generale</button><button onClick={async()=>{if(window.confirm('Eliminare soltanto la sintesi generale?')){await deleteGlobalV152(item.id);setRecords(old=>old.filter(x=>x.item.id!==item.id));onRefresh?.();}}}>Elimina sintesi</button></article>):<p>Nessuna sintesi generale completata.</p>}</div>;
 }
-export function GlobalChoiceV152({job,onConfirm,onCancel}){
+export function GlobalChoiceV152({job,onConfirm,onCancel,onStop}){
  const [choice,setChoice]=useState(null),[deep,setDeep]=useState(job.deep153??!job.repeat);
  useEffect(()=>setChoice(job.repeat?job.state?.plan?.recommended:job.state?.selected||job.state?.plan?.recommended||null),[job.state?.plan,job.repeat]);
  const pauseTime=globalPauseLabelV154(job.pause);
@@ -92,7 +93,7 @@ export function GlobalChoiceV152({job,onConfirm,onCancel}){
  const seconds=Math.max(0,Math.ceil((Date.parse(job.pause?.retryAt||'')-now)/1000));
  return <section className="sb-independent146 sb-global154" aria-label="Prepara sintesi generale">
   <header className="sb-independent146-header"><strong>Sintesi generale</strong><button type="button" disabled={job.busy} onClick={onCancel}>Chiudi</button></header>
-  <article className="sb-settings-card sb-global154-card"><h2>{job.title}</h2>
+  <article className="sb-settings-card sb-global154-card"><h2>{job.title}</h2>{(job.busy||job.error)&&<StopWork159 label="Sintesi generale" onStop={onStop}/>}
    {job.busy?<div className="sb-global154-notice" role="status"><strong>Elaborazione in corso</strong><p>{job.progress||'Analisi in corso…'}</p><div className="sb-global154-progress" aria-hidden="true"><span/></div></div>:
     job.error?<><div className="sb-global154-notice" role="status"><strong>{pauseTime?'Ripresa automatica programmata':'Elaborazione sospesa'}</strong><p>{job.error}</p>{pauseTime&&<><p className="sb-global154-time">{seconds>0?Math.floor(seconds/60)+' min '+String(seconds%60).padStart(2,'0')+' s':'Ripresa in corso…'}</p><p>{job.pause?.estimated?'Pausa precauzionale stimata da StudyBook.':'Orario determinato dal servizio Gemini.'}</p><p>Non occorre premere alcun pulsante. La sintesi ripartirà automaticamente dal checkpoint con l’app attiva; se Android la sospende, riprenderà alla riapertura.</p></>}{job.count154&&<p>Sintesi di {job.count154} pagine · {job.state?.pages?.length||0} salvate.</p>}</div><button className="primary-button sb-global154-action" type="button" onClick={()=>onConfirm(null,deep)}>Riprendi dal checkpoint</button></>:
     job.state?.plan?<><p className="sb-global154-reason">{job.state.plan.reason}</p><div className="sb-global154-options">{job.state.plan.options.map(x=><button type="button" key={x.pages} aria-pressed={choice===x.pages} className="sb-global154-option" onClick={()=>setChoice(x.pages)}><strong>{x.pages} pagine</strong><span>{x.label}</span>{x.pages===job.state.plan.recommended&&<small>Consigliata dall’AI</small>}</button>)}</div><label className="sb-global154-toggle"><span>Avvia poi automaticamente il riassunto al 50%</span><input type="checkbox" checked={deep} onChange={e=>setDeep(e.target.checked)}/><span className="sb-global154-switch" aria-hidden="true"/></label><button className="primary-button sb-global154-action" type="button" disabled={!choice} onClick={()=>onConfirm(choice,deep)}>Avvia sintesi</button></>:null}

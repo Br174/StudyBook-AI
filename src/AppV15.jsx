@@ -46,8 +46,11 @@ import {readReformulationsV132,storeReworkedPdfV132,readReworkedPdfV132,
  catalogReformulationsV132,deleteReformulationsV132} from './lib/reformulationsStoreV132.js';
 import ExplainedReaderV122 from './components/ExplainedReaderV122.jsx';
 import useAutoSimpleV158 from './components/useAutoSimpleV158.js';
+import StopWork159 from './components/StopWorkV159.jsx';
+import {pausedDeep159,setPausedDeep159,deepBaselineKey159} from './lib/manualStopV159.js';
+import {restoreDeepEdition159} from './lib/library.js';
 import {GlobalReaderV152,GlobalChoiceV152} from './components/GlobalSynthesisV152.jsx';
-import {prepareGlobalV152,writeGlobalV152,readGlobalV152,readGlobalDraftV152,deleteGlobalV152} from './lib/globalSynthesisV152.js';
+import {prepareGlobalV152,writeGlobalV152,readGlobalV152,readGlobalDraftV152,deleteGlobalV152,discardGlobalDraft159} from './lib/globalSynthesisV152.js';
 import {rebalanceSavedStudyBookV67,canRebalanceBookV67} from './lib/studyRebalanceV67.js';
 import {STUDY_PILLAR_VERSION} from './lib/studyPillarV38.js';
 import {studyHomeAction,sameStoredDocument} from './lib/studyHomeFlowV38.js';
@@ -247,6 +250,8 @@ export default function AppV14() {
   const [libraryItems, setLibraryItems] = useState([]);
   const [globalJob152,setGlobalJob152]=useState(null),[globalReading152,setGlobalReading152]=useState(null),[globalReady152,setGlobalReady152]=useState(null);
   const globalLock152=useRef(false);
+  const globalRun159=useRef(null),globalStop159=useRef(null),deepRun159=useRef(null),deepStop159=useRef(null);
+  const [stopRevision159,setStopRevision159]=useState(0);
   const globalPendingRef154=useRef(null);
   const globalRestoreRef154=useRef(null);
   const [reworkCatalog,setReworkCatalog]=useState({states:{},pdfs:[]});
@@ -293,9 +298,10 @@ export default function AppV14() {
   );
   const progressPercent = progress.total ? Math.round((progress.done / progress.total) * 100) : 0;
   const currentIncomplete=Boolean(studyBook?.editionsV36&&studyBook.editionsV36.complete!==true&&documentData);
-  const simple158=useAutoSimpleV158({profileId:activeProfileId,items:libraryItems,blocked:generating||importing||resumeBusy||libraryBusy||Boolean(currentIncomplete)||Boolean(globalJob152)||Boolean(globalPendingRef154.current)||globalLock152.current||queueDispatch146.current||resumeExecutionRef.current,onError:setError});
+  const pausedCurrent159=pausedDeep159(libraryId);
+  const simple158=useAutoSimpleV158({profileId:activeProfileId,items:libraryItems,blocked:generating||importing||resumeBusy||libraryBusy||Boolean(currentIncomplete&&!pausedCurrent159)||Boolean(globalJob152)||Boolean(globalPendingRef154.current)||globalLock152.current||queueDispatch146.current||resumeExecutionRef.current,onError:setError});
   const simpleRunning158=Boolean(simple158.status?.running);
-  const processingBusy146=generating||importing||resumeBusy||Boolean(currentIncomplete)||Boolean(globalJob152)||simpleRunning158;
+  const processingBusy146=generating||importing||resumeBusy||Boolean(currentIncomplete&&!pausedCurrent159)||Boolean(globalJob152)||simpleRunning158;
   const scanLocked146=generating&&documentData?.sourceFormat==='scan';
   const queueCount146=queue146.filter(x=>x.profileId===activeProfileId).length;
   const homeAction=studyHomeAction({
@@ -315,6 +321,7 @@ export default function AppV14() {
     const editions=activeEdition||resumeCandidate?.edition;
     if(simple158.active.current||globalJob152||globalLock152.current||globalPendingRef154.current||generating||importing||libraryBusy||openBookLock145.current||resumeExecutionRef.current||resumeBusy||queueDispatch146.current||(!activeEdition&&queueCount146>0&&!queuedPause146&&queue146.some(q=>q.id===resumeCandidate?.id&&q.profileId===activeProfileId))||!editions||editions.complete)return;
     const currentKey=activeEdition?libraryId:resumeCandidate?.id;
+    if(pausedDeep159(currentKey))return;
     // LAB73: saving full-page drafts is actual progress even before final certification.
     const verified=(Number(editions.verifiedChunkVariants)||0)+
       (Number(editions.draftUnitsSaved)||0)+
@@ -338,7 +345,7 @@ export default function AppV14() {
       if(delay!==null)timer=setTimeout(tryResume,delay);
     };
     const tryResume=()=>{
-      if(cancelled||fired)return;
+      if(cancelled||fired||pausedDeep159(currentKey))return;
       const visible=typeof document==='undefined'||document.visibilityState!=='hidden';
       const decision=autoResumeWakeDecisionV54(plan,{
         now:Date.now(),visible,inFlight:resumeExecutionRef.current
@@ -393,7 +400,7 @@ export default function AppV14() {
     studyBook?.editionsV36?.comprehensionV126?.verifiedPages,
     studyBook?.editionsV36?.quota?.retryAt,resumeCandidate?.id,
     resumeCandidate?.edition?.updatedAt,resumeCandidate?.edition?.status,
-    resumeCandidate?.edition?.verifiedChunkVariants,globalJob152?.id]);
+    resumeCandidate?.edition?.verifiedChunkVariants,globalJob152?.id,stopRevision159]);
 
   useEffect(()=>{try{localStorage.setItem('studybook:queue146',JSON.stringify(queue146))}catch{setQueueNotice146('Coda disponibile solo in questa sessione: memoria locale non disponibile.')}},[queue146]);
   function queueBook146(record){
@@ -407,7 +414,7 @@ export default function AppV14() {
   }
   useEffect(()=>{
     const candidate=nextQueuedBookV146(queue146,{busy:Boolean(simple158.active.current)||simpleRunning158||Boolean(globalJob152)||globalLock152.current||Boolean(globalPendingRef154.current)||generating||importing||libraryBusy||resumeBusy||resumeExecutionRef.current||queueDispatch146.current||openBookLock145.current||queuedPause146,
-      activeIncomplete:currentIncomplete||Boolean(resumeCandidate&&!queue146.some(q=>q.id===resumeCandidate.id&&q.profileId===activeProfileId)),profileId:activeProfileId});
+      activeIncomplete:currentIncomplete&&!pausedCurrent159||Boolean(resumeCandidate&&!pausedDeep159(resumeCandidate.id)&&!queue146.some(q=>q.id===resumeCandidate.id&&q.profileId===activeProfileId)),profileId:activeProfileId});
     if(!candidate)return;
     // Single existing Gemini runner; no second concurrent generator.
     // The queue is event-driven; the LAB137 foreground recovery owner
@@ -425,7 +432,7 @@ export default function AppV14() {
           setLibraryId(record.id);setFileName(record.fileName);setSourceFile(record.originalFile||null);
           setDocumentData(record.sourceData);setStudyBook(record.studyBook||null);
           setOriginalRecord(null);setOriginalReading(false);setSelectedChapter(0);
-          if(record.studyBook?.editionsV36)await resumeGeminiEditions(record);
+          if(record.studyBook?.editionsV36){if(pausedDeep159(record.id))return;await resumeGeminiEditions(record);}
           else await createStudyBook(record.sourceData,record.fileName,{existingLibraryId:record.id,sourceFileForPdf:record.originalFile,sourceFileForEpub:record.originalFile});
           const stored=await getLibraryBook(record.id);
           if(!stored?.studyBook?.editionsV36){setQueuedPause146(true);setQueueNotice146('Elaborazione in coda non avviata: originale conservato.');return;}
@@ -1410,7 +1417,7 @@ export default function AppV14() {
     for(;;){
       restartRequestedRef.current=false;
       const controller=new AbortController();
-      geminiAbortRef.current=controller;
+      geminiAbortRef.current=controller;if(deepStop159.current)controller.abort();
       geminiLastActivityRef.current=Date.now();
       setGeminiStalled(false);
       let snapshot;
@@ -1443,7 +1450,7 @@ export default function AppV14() {
         if(geminiAbortRef.current===controller)geminiAbortRef.current=null;
       }
       working={...working,editionsV36:snapshot};
-      if(restartRequestedRef.current&&snapshot?.status==='interrupted'&&restarts<2){
+      if(!deepStop159.current&&restartRequestedRef.current&&snapshot?.status==='interrupted'&&restarts<2){
         restarts++;
         setStatus('Richiesta interrotta · riparto dal checkpoint senza duplicare il libro');
         continue;
@@ -1453,10 +1460,40 @@ export default function AppV14() {
     }
   }
 
+  async function finishDeepStop159(){
+    const stop=deepStop159.current;if(!stop)return;
+    try{
+      const id=stop.id||deepRun159.current?.id;
+      if(id){setPausedDeep159(id,true);if(stop.mode==='discard'){
+        const baseline=await loadResumeState(deepBaselineKey159(id));
+        await restoreDeepEdition159(id,baseline?.book||null);
+        await deleteResumeState(deepBaselineKey159(id));
+        simple158.remove(id);
+        if(libraryId===id||deepRun159.current?.id===id){setStudyBook(baseline?.book||null);setProgress({done:0,total:0});}
+        setResumeCandidate(old=>old?.id===id?null:old);
+      }}
+      setStatus(stop.mode==='discard'?'Elaborazione al 50% eliminata · altre versioni conservate':'Elaborazione al 50% sospesa · checkpoint conservati');
+      setStopRevision159(n=>n+1);await refreshLibrary();stop.resolve?.();
+    }catch(e){stop.reject?.(e);setError(e.message);}
+    finally{deepStop159.current=null;}
+  }
+  async function stopDeep159(mode){
+    if(deepStop159.current)throw Error('Interruzione già in corso.');
+    const id=deepRun159.current?.id||libraryId||resumeCandidate?.id;
+    if(!id)throw Error('Identità del libro non disponibile.');
+    setPausedDeep159(id,true);setStopRevision159(n=>n+1);restartRequestedRef.current=false;
+    const promise=new Promise((resolve,reject)=>{deepStop159.current={id,mode,resolve,reject};});
+    geminiAbortRef.current?.abort();
+    if(!deepRun159.current)await finishDeepStop159();
+    return promise;
+  }
   async function createStudyBook(sourceData, sourceName, { fromScanner = false,
     existingLibraryId=null,sourceFileForEpub=null,sourceFileForPdf=null,legacyEditionBackup=null,forceNewDeep152=false } = {}) {
     if (!sourceData || generating || simple158.active.current) return null;
     let generatedDraft = null;
+    const startId=existingLibraryId||libraryId;
+    deepRun159.current={id:startId};
+    if(startId)setPausedDeep159(startId,false);
     setGenerating(true);
     setWorkPhase('preparing');
     setGeminiStalled(false);
@@ -1466,6 +1503,8 @@ export default function AppV14() {
     setStatus(fromScanner ? 'MotorLab Runtime · scansione completa · preparo il libro…' : 'MotorLab Runtime · preparo il libro di studio…');
 
     try {
+      if(startId){const prior=await getLibraryBook(startId);if(prior?.studyBook?.editionsV36?.complete&&!await saveResumeState(deepBaselineKey159(startId),{book:prior.studyBook}))throw Error('Backup precedente non salvato.');}
+      if(deepStop159.current)return null;
       if(sourceData.sourceFormat==='epub'){
         // LAB142: EPUB is reflowable: create source-verified LOGICAL pages
         // locally before starting study. Reuse old imported EPUB chapters
@@ -1588,7 +1627,8 @@ export default function AppV14() {
           setStatus('Originale conservato · impossibile salvare il checkpoint iniziale');
           return explained;
         }
-        const savedId=firstSaved.id;
+        const savedId=firstSaved.id;deepRun159.current.id=savedId;
+        if(deepStop159.current)return explained;
         simple158.register(savedId,activeProfileId);
         // A user who reimports a book during an active provider cooldown must
         // not cause an immediate new Gemini request. Keep the checkpoint and
@@ -1630,6 +1670,7 @@ export default function AppV14() {
           total:finalSnapshot.totalChunkVariants||1});
         await persistBook(explained,sourceData,sourceName,savedId,
           sourceData.sourceFormat==='pdf'?sourceFileForPdf||undefined:sourceData.sourceFormat==='epub'?sourceFileForEpub||sourceFile:undefined);
+        if(finalSnapshot.complete&&!deepStop159.current)await deleteResumeState(deepBaselineKey159(savedId));
         setStatus(finalSnapshot.complete
           ?finalSnapshot.completeWithReservations?
             'Libro spiegato esportabile con '+finalSnapshot.reservedPagesV127.length+
@@ -1644,6 +1685,7 @@ export default function AppV14() {
 
       // LAB38 hotfix: local preprocessing is NOT Gemini progress. Only here
       // does the Gemini counter begin, and the book becomes openable.
+      if(deepStop159.current)return generatedDraft;
       setWorkPhase('gemini');
       setProgress({done:0,total:0});
       // LAB36: show only verified generated pages as a progressive preview.
@@ -1749,6 +1791,7 @@ export default function AppV14() {
       setStatus('Errore');
       return null;
     } finally {
+      await finishDeepStop159();deepRun159.current=null;
       setGenerating(false);
       setWorkPhase('idle');
       setGeminiStalled(false);
@@ -1765,7 +1808,24 @@ export default function AppV14() {
     globalPendingRef154.current=pending;
     return saveResumeState(pendingGlobalKey154,pending);
   }
+  async function finishGlobalStop159(job,count,deep){
+    const stop=globalStop159.current;if(!stop)return false;
+    try{
+      if(stop.mode==='discard'){await discardGlobalDraft159(job.id);await clearGlobalPending154();setGlobalJob152(null);setStatus('Elaborazione sintesi eliminata · altre versioni conservate');}
+      else{const pending={id:job.id,profileId:activeProfileId,repeat:job.repeat,count,deep,pause:null,manual159:true};if(!await saveResumeState(pendingGlobalKey154,pending))throw Error('Checkpoint di sospensione non salvato.');globalPendingRef154.current=pending;setGlobalJob152({...job,busy:false,error:'Elaborazione sospesa volontariamente. Riprendi quando desideri.',pause:null,stage154:count===null?'analysis':'write',count154:count,deep153:deep,state:await readGlobalDraftV152(job.id)||job.state});}
+      stop.resolve?.();
+    }catch(e){stop.reject?.(e);setError(e.message);}finally{globalStop159.current=null;}
+    return true;
+  }
+  async function stopGlobal159(mode){
+    if(!globalJob152||globalStop159.current)throw Error('Sintesi non disponibile per l’interruzione.');
+    const p=new Promise((resolve,reject)=>{globalStop159.current={mode,resolve,reject};});
+    if(globalRun159.current)globalRun159.current.abort();
+    else await finishGlobalStop159(globalJob152,globalJob152.stage154==='analysis'?null:globalJob152.count154??null,globalJob152.deep153??!globalJob152.repeat);
+    return p;
+  }
   async function globalFailure154(job,e,count=null,deep=!job.repeat){
+    if(await finishGlobalStop159(job,count,deep))return;
     const pause=e?.pause||null;
     let error=e?.message||'Elaborazione interrotta.';
     if(pause?.automatic&&pause.retryAt){
@@ -1778,12 +1838,14 @@ export default function AppV14() {
     globalLock152.current=true;
     const job={source,title,id,original,repeat,busy:true,progress:'Analisi dell’intero libro…',stage154:'analysis'};
     setGlobalJob152(job);
+    const controller=new AbortController();globalRun159.current=controller;
     try{
-      const state=await prepareGlobalV152(id,source,title,{onProgress:progress=>setGlobalJob152(old=>({...old,progress}))});
+      const state=await prepareGlobalV152(id,source,title,{signal:controller.signal,onProgress:progress=>setGlobalJob152(old=>({...old,progress}))});
+      if(await finishGlobalStop159(job,null,!repeat))return;
       await clearGlobalPending154();
       setGlobalJob152({...job,state,busy:false});
     }catch(e){await globalFailure154(job,e);}
-    finally{globalLock152.current=false;}
+    finally{globalRun159.current=null;globalLock152.current=false;}
   }
   async function confirmSequence152(count,deep=true){
     let job=globalJob152;
@@ -1804,14 +1866,17 @@ export default function AppV14() {
     }
     if(globalLock152.current)return;
     globalLock152.current=true;job={...job,deep153:deep,count154:count,stage154:'write',pause:null};setGlobalJob152({...job,busy:true,error:'',progress:'Creazione sintesi…'});
+    const controller=new AbortController();globalRun159.current=controller;
     try{
-      const state=await writeGlobalV152(job.id,job.state,count,{repeat:job.repeat,onProgress:progress=>setGlobalJob152(old=>({...old,progress}))});
+      const state=await writeGlobalV152(job.id,job.state,count,{signal:controller.signal,repeat:job.repeat,onProgress:progress=>setGlobalJob152(old=>({...old,progress}))});
+      if(await finishGlobalStop159(job,count,deep))return;
+      globalRun159.current=null;
       await clearGlobalPending154();
       setGlobalReady152({id:job.id,state});setGlobalReading152({id:job.id,state});setGlobalJob152(null);
       if(deep)await createStudyBook(job.source,job.title,{existingLibraryId:job.id,sourceFileForPdf:job.original,sourceFileForEpub:job.original});
       else{setLibraryInitialView('global');navigateTo('library');}
     }catch(e){await globalFailure154(job,e,count,deep);}
-    finally{globalLock152.current=false;}
+    finally{globalRun159.current=null;globalLock152.current=false;}
   }
   async function cancelGlobal154(){
     if(globalLock152.current)return;
@@ -1834,9 +1899,9 @@ export default function AppV14() {
       const state=await readGlobalDraftV152(pending.id);
       if(!live)return;
       globalPendingRef154.current=pending;
-      const pause=await readGeminiPause({globalSynthesis:true})||normalizeGlobalPauseV155(pending.pause);
+      const pause=pending.manual159?null:await readGeminiPause({globalSynthesis:true})||normalizeGlobalPauseV155(pending.pause);
       if(!live)return;
-      setGlobalJob152({id:pending.id,source:record.sourceData,title:record.fileName,original:record.originalFile,repeat:pending.repeat,busy:false,state,pause,error:globalPauseErrorV154(pause).message,stage154:pending.count===null?'analysis':'write',count154:pending.count,deep153:pending.deep});
+      setGlobalJob152({id:pending.id,source:record.sourceData,title:record.fileName,original:record.originalFile,repeat:pending.repeat,busy:false,state,pause,error:pending.manual159?'Elaborazione sospesa volontariamente. Riprendi quando desideri.':globalPauseErrorV154(pause).message,stage154:pending.count===null?'analysis':'write',count154:pending.count,deep153:pending.deep});
     })().catch(()=>{}).finally(()=>{globalLock152.current=false;});
     return()=>{live=false;};
   },[activeProfileId,generating,importing,resumeBusy,libraryBusy,globalJob152?.id]);
@@ -1961,6 +2026,7 @@ export default function AppV14() {
     const targetSource=record?.sourceData||documentData;
     const targetName=record?.fileName||fileName;
     const targetId=record?.id||libraryId;
+    if(targetId)setPausedDeep159(targetId,false);setStopRevision159(n=>n+1);
     // LAB142 migration: the old EPUB six-version runner can NEVER resume
     // and publish more outdated levels. Preserve the old checkpoint as a
     // read-only backup while preparing one 50% edition from saved original.
@@ -1985,6 +2051,7 @@ export default function AppV14() {
         return;
       }
       simple158.register(targetId,record?.profileId||activeProfileId);
+      deepRun159.current={id:targetId};
       resumeExecutionRef.current=true;
       setGenerating(true);setWorkPhase('gemini');setError('');
       let latest=current;
@@ -2011,6 +2078,7 @@ export default function AppV14() {
         latest={...current,editionsV36:snapshot,engine:snapshot.complete?'ai':'misto'};
         setStudyBook(latest);
         await persistBook(latest,targetSource,targetName,targetId,record?.originalFile||sourceFile);
+        if(snapshot.complete&&!deepStop159.current)await deleteResumeState(deepBaselineKey159(targetId));
         setStatus(snapshot.complete?
           snapshot.completeWithReservations?
             'Libro spiegato esportabile con '+snapshot.reservedPagesV127.length+
@@ -2022,6 +2090,7 @@ export default function AppV14() {
       }catch(error){setError(error?.message||'Ripresa Libro spiegato non riuscita.');
         await persistBook(latest,targetSource,targetName,targetId,record?.originalFile||sourceFile);
       }finally{
+        await finishDeepStop159();deepRun159.current=null;
         resumeExecutionRef.current=false;setGenerating(false);setWorkPhase('idle');
         setGeminiStalled(false);setResumeBusy(false);
       }
@@ -2127,6 +2196,7 @@ export default function AppV14() {
         ? await getLibraryBook(resumeCandidate.id).catch(()=>null):null);
       const record=saved || (studyBook?.editionsV36?.complete===false
         ? {id:libraryId,fileName,sourceData:documentData,studyBook}:null);
+      if(auto&&pausedDeep159(record?.id))return;
       if(!record?.studyBook?.editionsV36||record.studyBook.editionsV36.complete){
         setStatus('Nessun libro incompleto trovato nei checkpoint');
         return;
@@ -2884,7 +2954,8 @@ export default function AppV14() {
       <input ref={documentFileInputRef} type="file" hidden accept=".pdf,.docx,.epub,.txt,.html,.htm,.rtf,.odt,.md,.markdown,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/epub+zip,application/rtf,application/vnd.oasis.opendocument.text,text/plain,text/html,text/markdown" onChange={handleFile} />
       {error && <div className="error-box sb-global-error">{error}</div>}
       {((processingBusy146&&!simpleRunning158)||queueCount146>0)&&<button className="sb-job146" onClick={()=>{setIndependent146(null);navigateTo('studio')}}><strong>{fileName||'Elaborazione in corso'}</strong><span>{progressPercent}% · {queueCount146?queueCount146+' in coda':'Avanzamento'}</span></button>}
-      {simple158.status&&<div className="sb-job146" role="status" style={{display:'block',whiteSpace:'normal'}}><strong>{simple158.status.title} · In parole semplici</strong><span style={{display:'block'}}>{simple158.status.done}/{simple158.status.total} pagine · {simple158.status.running?'Elaborazione automatica':simple158.status.complete?'Completato':'In attesa'}</span><progress max={Math.max(1,simple158.status.total||0)} value={simple158.status.done||0} style={{width:'100%'}}/>{simple158.status.error&&<><small>{simple158.status.error}</small><button type="button" onClick={()=>simple158.retry(simple158.status.bookId)}>Riprendi</button></>}{simple158.status.complete&&simple158.status.unreadable?.length>0&&<small> Pagine senza testo disponibile: {simple158.status.unreadable.join(', ')}</small>}</div>}
+      {!globalJob152&&!simpleRunning158&&(generating||currentIncomplete&&!pausedCurrent159||resumeCandidate&&!pausedDeep159(resumeCandidate.id))&&<StopWork159 label="Riassunto al 50%" onStop={stopDeep159}/>}
+      {simple158.status&&<div className="sb-job146" role="status" style={{display:'block',whiteSpace:'normal'}}><strong>{simple158.status.title} · In parole semplici</strong><span style={{display:'block'}}>{simple158.status.done}/{simple158.status.total} pagine · {simple158.status.running?'Elaborazione automatica':simple158.status.complete?'Completato':'In attesa'}</span><progress max={Math.max(1,simple158.status.total||0)} value={simple158.status.done||0} style={{width:'100%'}}/>{!simple158.status.complete&&!simple158.status.suspended&&<StopWork159 label="In parole semplici" onStop={mode=>simple158.stop(simple158.status.bookId,mode)}/>} {simple158.status.error&&<><small>{simple158.status.error}</small><button type="button" onClick={()=>simple158.retry(simple158.status.bookId)}>Riprendi</button></>}{simple158.status.complete&&simple158.status.unreadable?.length>0&&<small> Pagine senza testo disponibile: {simple158.status.unreadable.join(', ')}</small>}</div>}
       {queueNotice146&&<div role="status" className="sb-job146">{queueNotice146}<button onClick={()=>setQueueNotice146('')}>×</button></div>}
       {queuedPause146&&<button className="sb-job146" onClick={()=>setQueuedPause146(false)}>Riprova coda salvata</button>}
 
@@ -2978,7 +3049,7 @@ export default function AppV14() {
       )}
 
       {globalReady152&&!globalReading152&&<button className="sb-job146" onClick={()=>setGlobalReading152(globalReady152)}>Sintesi generale pronta · Leggi e studia</button>}
-      {globalJob152&&<GlobalChoiceV152 job={globalJob152} onConfirm={confirmSequence152} onCancel={()=>void cancelGlobal154()}/>}
+      {globalJob152&&<GlobalChoiceV152 job={globalJob152} onConfirm={confirmSequence152} onCancel={()=>void cancelGlobal154()} onStop={stopGlobal159}/>}
       {globalReading152&&<GlobalReaderV152 key={globalReading152.id} id={globalReading152.id} state={globalReading152.state} accessibility={accessibility} onClose={()=>setGlobalReading152(null)}/>}
       {cropFile145&&<ScannerCropV145 file={cropFile145} onCancel={()=>setCropFile145(null)} onConfirm={async file=>{if(!await addScanPage(file,{precompressed:true}))throw Error('Foto non salvata. Riprova senza perdere il ritaglio.');setCropFile145(null);}}/>}
 

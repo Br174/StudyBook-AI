@@ -9,6 +9,7 @@ const publishedKey=id=>key(id)+':ready';
 export const readGlobalDraftV152=id=>loadResumeState(key(id));
 const readDraft=readGlobalDraftV152;
 export const readGlobalV152=id=>loadResumeState(publishedKey(id));
+export async function discardGlobalDraft159(id){const prior=await readGlobalV152(id);if(prior){if(!await saveResumeState(key(id),prior))throw Error('Ripristino sintesi precedente non riuscito.');}else await deleteResumeState(key(id));}
 export async function deleteGlobalV152(id){await deleteResumeState(key(id));await deleteResumeState(publishedKey(id));}
 async function persist(id,state){if(!await saveResumeState(key(id),state))throw Error('Impossibile salvare la sintesi sul dispositivo.');}
 async function invoke(mode,payload,signal){
@@ -111,5 +112,6 @@ export async function writeGlobalV152(id,state,count,{onProgress=()=>{},signal,r
   }
   singleRetry=false;s={...s,pages:[...s.pages,...pages],writeCap153:cap};await persist(id,s);
  }
+ if(signal?.aborted)throw Error('Sintesi interrotta.');
  s={...s,complete:true};await persist(id,s);if(!await saveResumeState(publishedKey(id),s))throw Error('Salvataggio sintesi non riuscito.');return s;
 }

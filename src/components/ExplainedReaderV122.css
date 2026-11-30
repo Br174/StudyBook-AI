@@ -219,3 +219,8 @@
 .sb-explained-reader .sb-explained-paragraph h3{color:#2979b9;font-weight:800;}
 .sb-explained-reader .sb-term148,.sb-explained-reader .sb-bold148,.sb-mobile-reader156 .sb-term156,.sb-glossary-content156 header strong{color:#000;font-weight:800;}
 .sb-explained-reader .sb-explained-paragraph{break-inside:avoid;}
+
+.sb-stop159{display:block;width:100%;border:1px solid #b62d3b;border-radius:16px;background:#fff2f3;color:#a5192a;padding:10px 12px;font:inherit;font-weight:800;min-height:44px;margin:6px 0;}
+.sb-stop-dialog159{box-sizing:border-box;width:min(440px,calc(100% - 32px));border:1px solid #d5dfe8;border-radius:20px;padding:20px;color:#203149;background:#fff;max-height:85vh;overflow:auto;}
+.sb-stop-dialog159::backdrop{background:#152c4266;}
+.sb-stop-dialog159 button{display:block;width:100%;min-height:44px;margin:8px 0;border-radius:14px;padding:10px;font:inherit;}
