@@ -1,55 +1,86 @@
 import React,{useEffect,useMemo,useState} from 'react';
-import {jsPDF} from 'jspdf';
-import {deliverBlob} from '../lib/fileDelivery.js';
 import {readGlobalV152,deleteGlobalV152} from '../lib/globalSynthesisV152.js';
 import {VoiceButtonV151,VoiceWordsV151,useReadingVoiceV151,toggleVoiceV151} from './ReadingVoiceV151.jsx';
 import {leaveBookVoiceV151} from '../lib/bookSpeechV151.js';
 import StudyMode from './StudyMode.jsx';
 import {globalPauseLabelV154} from '../lib/globalAutoResumeV154.js';
 import './GlobalSynthesisV154.css';
-import {readerCssVariables,explainedPrintMetricsV156} from '../lib/accessibility.js';
-export async function exportGlobalV152(state,accessibility){
- const metrics=explainedPrintMetricsV156(accessibility);
- const doc=new jsPDF({unit:'mm',format:'a4',compress:true});
- const margin=17*metrics.marginScale,width=210-2*margin;let y=18;
- const paint=()=>{doc.setFillColor(...metrics.background);doc.rect(0,0,210,297,'F');};paint();
- for(let i=0;i<state.pages.length;i++){
-  if(i){doc.addPage();paint();y=18;}
-  const page=state.pages[i];
-  doc.setFont('helvetica','bold');doc.setTextColor(23,103,171);doc.setFontSize(metrics.heading);
-  for(const line of doc.splitTextToSize(String(page.title||'Sintesi generale'),width)){if(y>278){doc.addPage();paint();y=18;}doc.text(line,margin,y);y+=metrics.headingLine;}
-  doc.setFont('helvetica','normal');doc.setTextColor(32,33,36);doc.setFontSize(metrics.body);
-  for(const line of doc.splitTextToSize(String(page.text),width)){if(y>278){doc.addPage();paint();y=18;}doc.text(line,margin,y);y+=metrics.bodyLine;}
- }
- for(let n=1;n<=doc.getNumberOfPages();n++){doc.setPage(n);doc.setFontSize(9);doc.text(String(n),105,289,{align:'center'});}
- return deliverBlob(doc.output('blob'),state.title.replace(/\.[^.]+$/,'')+'_sintesi_generale.pdf');
-}
+import {readerCssVariables} from '../lib/accessibility.js';
+import {RichText,GlossaryDialog156} from './ExplainedReaderV122.jsx';
+import {globalGlossary157,readGlobalSimple157,makeGlobalSimple157,globalSimpleVoice157} from '../lib/globalReaderV157.js';
+import {visibleReadingTextV148} from '../lib/readingTypographyV148.js';
+import {exportGlobalPdf157} from '../lib/exportGlobalPdfV157.js';
+export const exportGlobalV152=(state,accessibility,id,options)=>exportGlobalPdf157(id,state,accessibility,options);
 export function GlobalReaderV152({id,state,accessibility,onClose}){
- const [index,setIndex]=useState(0),[offset,setOffset]=useState(-1),[error,setError]=useState(''),[study,setStudy]=useState(false),[chapter,setChapter]=useState(0);
- const owner='global:'+id,voice=useReadingVoiceV151(owner),p=state.pages[index];
- const items=useMemo(()=>state.pages.map(x=>({label:x.label,text:[x.title,x.text].filter(Boolean).join('\n')})),[state]);
- useEffect(()=>{if(voice.playing&&voice.owner===owner&&voice.mode==='global'){const n=state.pages.findIndex(x=>x.label===voice.label);if(n>=0)setIndex(n);}},[voice.label,voice.playing,voice.owner]);
- useEffect(()=>setOffset(-1),[index]);
- function move(n){leaveBookVoiceV151(owner);setIndex(n);}
+ const [index,setIndex]=useState(0),[offset,setOffset]=useState(-1),[simpleOffset,setSimpleOffset]=useState(-1),[error,setError]=useState(''),[study,setStudy]=useState(false),[chapter,setChapter]=useState(0);
+ const [glossary,setGlossary]=useState([]),[term,setTerm]=useState(null),[glossaryError,setGlossaryError]=useState(''),[glossaryBusy,setGlossaryBusy]=useState(false),[retry,setRetry]=useState(0);
+ const [simple,setSimple]=useState(null),[simpleBusy,setSimpleBusy]=useState(false),[simpleError,setSimpleError]=useState(''),[pdfStatus,setPdfStatus]=useState('');
+ const owner='global:'+id,voice=useReadingVoiceV151(owner),p=state.pages[index],style=readerCssVariables(accessibility);
+ const items=useMemo(()=>state.pages.map(x=>({label:String(x.label),text:[x.title,x.text].filter(Boolean).map(visibleReadingTextV148).join('\n')})),[state]);
+ const requestRef=React.useRef(null),pdfRef=React.useRef(null),pageRef=React.useRef(''),simpleRef=React.useRef(null);
+ const pageKey=String(p.label);pageRef.current=pageKey;
+ useEffect(()=>()=>{requestRef.current?.abort();pdfRef.current?.abort();},[]);
+ useEffect(()=>{if(voice.playing&&voice.owner===owner&&['global','simple'].includes(voice.mode)){const n=state.pages.findIndex(x=>String(x.label)===String(voice.label));if(n>=0)setIndex(n);}},[voice.label,voice.playing,voice.owner,voice.mode]);
+ useEffect(()=>{
+  setOffset(-1);setSimpleOffset(-1);setTerm(null);setSimple(null);setSimpleError('');setSimpleBusy(false);
+  let live=true;void readGlobalSimple157(id,p).then(x=>{if(live)setSimple(x);}).catch(e=>{if(live)setSimpleError(e.message);});
+  return()=>{live=false;};
+ },[id,p]);
+ useEffect(()=>{
+  let live=true;setGlossary([]);setGlossaryError('');setGlossaryBusy(true);
+  void globalGlossary157(id,state,p).then(x=>{if(live)setGlossary(x);}).catch(e=>{if(live)setGlossaryError(e.message);}).finally(()=>{if(live)setGlossaryBusy(false);});
+  return()=>{live=false;};
+ },[id,state,p,retry]);
+ function move(n){leaveBookVoiceV151(owner);requestRef.current?.abort();setIndex(n);}
+ async function explain(){
+  if(requestRef.current)return;
+  const c=new AbortController();requestRef.current=c;const label=pageKey;
+  setSimpleBusy(true);setSimpleError('');
+  try{const result=await makeGlobalSimple157(id,state,p,{signal:c.signal});if(!c.signal.aborted&&pageRef.current===label){setSimple(result);setTimeout(()=>simpleRef.current?.scrollIntoView({behavior:'smooth',block:'start'}),0);}}
+  catch(e){if(!c.signal.aborted&&pageRef.current===label)setSimpleError(e.message);}
+  finally{if(requestRef.current===c)requestRef.current=null;if(pageRef.current===label)setSimpleBusy(false);}
+ }
+ async function speakSimple(){
+  try{const list=await globalSimpleVoice157(id,state);
+   toggleVoiceV151({state:voice,owner,mode:'simple',items:list,label:p.label,offset:simpleOffset,settings:accessibility,title:state.title});
+  }catch(e){setSimpleError(e.message);}
+ }
+ async function pdf(){
+  if(pdfRef.current)return;const c=new AbortController();pdfRef.current=c;setError('');setPdfStatus('Preparo il PDF…');
+  try{await exportGlobalV152(state,accessibility,id,{signal:c.signal,onProgress:setPdfStatus});}
+  catch(e){if(!c.signal.aborted)setError(e.message);}
+  finally{pdfRef.current=null;setPdfStatus('');}
+ }
  const studyBook=useMemo(()=>({chapters:state.pages.map((x,i)=>({title:x.title||'Pagina '+x.label,pageStart:i+1,paragraphs:[{original:x.text,summary:x.text,dsaSummary:x.text,sourcePageStart:i+1,sourcePageEnd:i+1,glossary:[]}]}))}),[state]);
  if(study)return <StudyMode book={studyBook} sourceBook={studyBook} bookTitle={state.title} bookId={owner} initialMode="study" chapterIndex={chapter} onChapterChange={setChapter} accessibility={accessibility} dsaMode={true} onClose={()=>setStudy(false)}/>;
- return <section className="sb-independent146 sb-global154 sb-global-reader156" style={readerCssVariables(accessibility)} aria-label="Sintesi generale">
-  <header className="sb-independent146-header"><button onClick={onClose}>← Indietro</button><strong>Sintesi generale</strong><button onClick={()=>void exportGlobalV152(state,accessibility).catch(e=>setError(e.message))}>PDF</button></header>
-  <article className="sb-explained-sheet">
-   <header className="sb-voice-heading151"><strong>{state.title} · Pagina {p.label}</strong><VoiceButtonV151 playing={voice.playing&&voice.owner===owner} onClick={()=>toggleVoiceV151({state:voice,owner,mode:'global',items,label:p.label,offset,settings:accessibility,title:state.title})}/></header>
-   <nav className="sb-explained-page-controls"><button disabled={index===0} onClick={()=>move(index-1)}>‹</button><select aria-label="Pagina sintesi" value={index} onChange={e=>move(Number(e.target.value))}>{state.pages.map((x,i)=><option key={i} value={i}>Pagina {x.label}</option>)}</select><button disabled={index===state.pages.length-1} onClick={()=>move(index+1)}>›</button></nav>
-   <button type="button" onClick={()=>{leaveBookVoiceV151(owner);setChapter(index);setStudy(true);}}>Studia · Carte, quiz e interrogazione</button>
+ return <section className="sb-explained-reader sb-mobile-reader156 sb-global-reader157" style={style} aria-label="Sintesi generale">
+  <header className="sb-explained-toolbar">
+   <div className="sb-global157-top"><button type="button" onClick={onClose}>← Indietro</button><strong>Sintesi generale</strong><button type="button" disabled={!!pdfStatus} onClick={()=>void pdf()}>PDF</button></div>
+   <button type="button" className="sb-explained-simple sb-global157-simple" disabled={simpleBusy} onClick={()=>void explain()}>{simpleBusy?'Gemini sta spiegando…':'In parole semplici'}</button>
+   <nav className="sb-explained-page-controls" aria-label="Navigazione sintesi"><button type="button" aria-label="Pagina precedente" disabled={index===0} onClick={()=>move(index-1)}>‹</button><label className="sb-explained-page-select">Pagina<select aria-label="Pagina sintesi" value={index} onChange={e=>move(Number(e.target.value))}>{state.pages.map((x,i)=><option key={i} value={i}>{x.label}</option>)}</select><span className="sb-explained-page-total">di {state.pages.length}</span></label><button type="button" aria-label="Pagina successiva" disabled={index===state.pages.length-1} onClick={()=>move(index+1)}>›</button></nav>
+   <button type="button" className="sb-explained-study-link" onClick={()=>{leaveBookVoiceV151(owner);setChapter(index);setStudy(true);}}>Studia: carte, quiz e interrogazione</button>
+  </header>
+  <article className="sb-explained-sheet sb-global157-sheet">
+   <header className="sb-explained-pagehead sb-voice-heading151"><strong>{state.title} · Pagina {p.label}</strong><VoiceButtonV151 playing={voice.playing&&voice.owner===owner&&voice.mode==='global'} onClick={()=>toggleVoiceV151({state:voice,owner,mode:'global',items,label:p.label,offset,settings:accessibility,title:state.title})}/></header>
    {state.missing?.length>0&&<p role="status">Sintesi del testo disponibile: {state.missing.length} pagine originali prive di testo.</p>}
-   <h2 style={{color:'#1767ab'}}><VoiceWordsV151 text={p.title} selected={offset} onSelect={setOffset}/></h2>
-   <p style={{whiteSpace:'pre-wrap'}}><VoiceWordsV151 text={p.text} base={p.title?p.title.length+1:0} selected={offset} onSelect={setOffset}/></p>
+   <div className="sb-explained-body"><div className="sb-explained-paragraph"><h2><VoiceWordsV151 text={visibleReadingTextV148(p.title)} selected={offset} onSelect={setOffset}/></h2><p style={{whiteSpace:'pre-wrap'}}><RichText value={p.text} glossary={glossary} onTerm={setTerm} base={p.title?visibleReadingTextV148(p.title).length+1:0} selected={offset} onWord={setOffset}/></p></div></div>
+   {glossaryBusy&&<small role="status">Preparo le definizioni…</small>}
+   {glossaryError&&<div className="sb-explained-glossary-request"><p role="alert">{glossaryError}</p><button type="button" onClick={()=>setRetry(n=>n+1)}>Riprova definizioni</button></div>}
+   {pdfStatus&&<p role="status">{pdfStatus}</p>}
    {(error||voice.owner===owner&&voice.error)&&<p role="alert">{error||voice.error}</p>}
   </article>
+  <div className="sb-explained-extra" ref={simpleRef}>
+   {simpleError&&<p role="alert" className="sb-explained-notice">{simpleError}</p>}
+   {simple?.text&&<article aria-label={'In parole semplici · Pagina '+p.label}><div className="sb-voice-heading151"><strong>In parole semplici · Pagina {p.label}</strong><VoiceButtonV151 playing={voice.playing&&voice.owner===owner&&voice.mode==='simple'} onClick={()=>void speakSimple()}/></div><p><RichText value={simple.text} glossary={glossary} onTerm={setTerm} selected={simpleOffset} onWord={setSimpleOffset}/></p></article>}
+  </div>
+  {term&&<GlossaryDialog156 entry={term} onClose={()=>setTerm(null)} style={style}/>}
  </section>;
 }
 export function GlobalLibraryV152({items,accessibility,onOpen,onRefresh,onRepeat}){
- const [records,setRecords]=useState([]);
+ const [records,setRecords]=useState([]),[pdfBusy,setPdfBusy]=useState(''),[pdfError,setPdfError]=useState(''),[pdfProgress,setPdfProgress]=useState('');
+ async function download(id,state){if(pdfBusy)return;setPdfBusy(id);setPdfError('');try{await exportGlobalV152(state,accessibility,id,{onProgress:setPdfProgress});}catch(e){setPdfError(e.message);}finally{setPdfBusy('');setPdfProgress('');}}
  useEffect(()=>{let live=true;void Promise.all(items.map(async item=>({item,state:await readGlobalV152(item.id)}))).then(x=>{if(live)setRecords(x.filter(y=>y.state?.complete));});return()=>{live=false};},[items]);
- return <div>{records.length?records.map(({item,state})=><article key={item.id} className="sb-rework-book-card"><strong>{item.fileName}</strong><p>{state.pages.length} pagine · Sintesi generale</p><button onClick={()=>onOpen(item.id,state)}>Leggi / Studia</button><button onClick={()=>void exportGlobalV152(state,accessibility)}>Scarica PDF</button><button onClick={()=>onRepeat?.(item.id,'global')}>Ripeti sintesi generale</button><button onClick={async()=>{if(window.confirm('Eliminare soltanto la sintesi generale?')){await deleteGlobalV152(item.id);setRecords(old=>old.filter(x=>x.item.id!==item.id));onRefresh?.();}}}>Elimina sintesi</button></article>):<p>Nessuna sintesi generale completata.</p>}</div>;
+ return <div>{pdfProgress&&<p role="status">{pdfProgress}</p>}{pdfError&&<p role="alert">{pdfError}</p>}{records.length?records.map(({item,state})=><article key={item.id} className="sb-rework-book-card"><strong>{item.fileName}</strong><p>{state.pages.length} pagine · Sintesi generale</p><button onClick={()=>onOpen(item.id,state)}>Leggi / Studia</button><button disabled={!!pdfBusy} onClick={()=>void download(item.id,state)}>Scarica PDF</button><button onClick={()=>onRepeat?.(item.id,'global')}>Ripeti sintesi generale</button><button onClick={async()=>{if(window.confirm('Eliminare soltanto la sintesi generale?')){await deleteGlobalV152(item.id);setRecords(old=>old.filter(x=>x.item.id!==item.id));onRefresh?.();}}}>Elimina sintesi</button></article>):<p>Nessuna sintesi generale completata.</p>}</div>;
 }
 export function GlobalChoiceV152({job,onConfirm,onCancel}){
  const [choice,setChoice]=useState(null),[deep,setDeep]=useState(job.deep153??!job.repeat);

@@ -31,12 +31,12 @@ export async function readSimplePageV50(bookId,label){
   if(!bookId||!label)return null;
   return (await run('readonly',s=>s.get(simplePageKeyV50(bookId,label))))||null;
 }
-export async function saveSimplePageV50({bookId,label,text,bookTitle='',incompleteSource=false}){
+export async function saveSimplePageV50({bookId,label,text,bookTitle='',incompleteSource=false,sourceText157}){
   const key=simplePageKeyV50(bookId,label);
   if(!clean(text))throw Error('Spiegazione non valida.');
   const record={key,bookId:clean(bookId),label:clean(label),text:clean(text),
     bookTitle:clean(bookTitle),savedAt:new Date().toISOString(),
-    incompleteSource:Boolean(incompleteSource),source:'gemini-manual'};
+    incompleteSource:Boolean(incompleteSource),source:'gemini-manual',...(typeof sourceText157==='string'?{sourceText157}:{})};
   // Atomic put: only a successfully generated answer overwrites the old one.
   await run('readwrite',s=>s.put(record));
   return record;

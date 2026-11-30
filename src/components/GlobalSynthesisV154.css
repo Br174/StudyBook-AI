@@ -24,3 +24,15 @@
 @keyframes sb-global154-move{to{transform:translateX(185%)}}
 @media(prefers-reduced-motion:reduce){.sb-global154-progress span{animation:none}}
 .sb-global154 .sb-explained-sheet{border-radius:22px}
+
+/* LAB157: only the synthesis reader; reuse the established mobile reader. */
+.sb-global-reader157 .sb-global157-top{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:8px;}
+.sb-global-reader157 .sb-global157-top strong{text-align:center;color:#19446e;font-size:clamp(13px,3.7vw,17px);overflow-wrap:anywhere;}
+.sb-global-reader157 .sb-global157-top button{padding-inline:8px;}
+.sb-global-reader157 .sb-global157-simple{justify-self:stretch;width:100%;max-width:none;}
+.sb-global-reader157 .sb-global157-sheet{border-radius:18px;}
+.sb-global-reader157 .sb-explained-pagehead strong{font-size:14px;overflow-wrap:anywhere;min-width:0;}
+.sb-global-reader157 .sb-explained-body{width:100%;}
+.sb-global-reader157 .sb-explained-paragraph h2{margin:0 0 14px;}
+.sb-global-reader157 .sb-explained-extra{scroll-margin-top:230px;}
+.sb-global-reader157 .sb-explained-extra article{border-radius:18px;}
