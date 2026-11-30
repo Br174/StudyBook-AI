@@ -1,7 +1,7 @@
 import React,{useEffect,useMemo,useRef,useState} from 'react';
 import {composeExplainedSheetsV122} from '../lib/explainedLayoutV122.js';
-import {explainStudyPageOnDemandV49} from '../lib/pageSimpleV49.js';
-import {readSimplePageV50,saveSimplePageV50,listSimplePagesV50} from '../lib/simplePagesStoreV50.js';
+import {simpleInput158,generateSimple158,matchesSimple158} from '../lib/autoSimpleV158.js';
+import {readSimplePageV50,listSimplePagesV50} from '../lib/simplePagesStoreV50.js';
 import {mergePageGlossaryV150,needsGlossaryV150} from '../lib/glossaryRecoveryV150.js';
 import {glossaryCacheKeyV140,readLegacyGlossaryV140,
  saveLegacyGlossaryV140,requestLegacyGlossaryV140} from '../lib/legacyGlossaryV140.js';
@@ -82,7 +82,7 @@ export default function ExplainedReaderV122({book,bookId='',bookTitle='',chapter
   if(mode==='simple'){
    if(!simple?.text||String(simple.label)!==String(page?.label))return;
    if(voice.playing&&voice.owner===voiceOwner&&voice.mode==='simple'){toggleVoiceV151({state:voice,owner:voiceOwner,mode});return;}
-   const items=(await listSimplePagesV50(bookId)).map(p=>({label:p.label,text:visibleReadingTextV148(p.text)}));
+   const items=(await listSimplePagesV50(bookId)).filter(p=>!p.sourceText157&&!String(p.label).includes(' · Sintesi generale')).map(p=>({label:p.label,text:visibleReadingTextV148(p.text)}));
    // The current displayed record is authoritative, even if IndexedDB read is delayed.
    const here=items.findIndex(p=>String(p.label)===String(page.label));
    const current={label:page.label,text:visibleReadingTextV148(simple.text)};
@@ -144,11 +144,13 @@ export default function ExplainedReaderV122({book,bookId='',bookTitle='',chapter
  useEffect(()=>{
   let active=true;
   setSimple(null);setError('');setBusy(simpleRequests.current.has(String(page?.label||'')));
-  if(bookId&&page?.label)readSimplePageV50(bookId,page.label).then(x=>{
-   if(active)setSimple(old=>old?.label===page.label?old:x);
-  }).catch(()=>{});
-  return ()=>{active=false;};
- },[bookId,page?.label]);
+  const reload=()=>{if(bookId&&page?.label)readSimplePageV50(bookId,page.label).then(x=>{
+   if(active)setSimple(x&&(typeof x.sourceText158!=='string'||matchesSimple158(x,simpleInput158(page)))?x:null);
+  }).catch(()=>{});};
+  const saved=e=>{if(e.detail?.bookId===bookId&&String(e.detail.label)===String(page?.label))reload();};
+  window.addEventListener('studybook-simple-saved',saved);reload();
+  return ()=>{active=false;window.removeEventListener('studybook-simple-saved',saved);};
+ },[bookId,page]);
  useEffect(()=>()=>{
   for(const c of simpleRequests.current.values())c.abort();simpleRequests.current.clear();
   activeRequest.current?.abort();
@@ -207,14 +209,7 @@ export default function ExplainedReaderV122({book,bookId='',bookTitle='',chapter
   simpleRequests.current.set(label,controller);setBusy(true);setError('');
   const timer=setTimeout(()=>controller.abort(),120000);
   try{
-   const blocks=page.rows.filter(x=>['paragraph','chapter-title','section-title'].includes(x.kind))
-    .map(x=>({kind:x.kind,text:x.text,editionPending:false}));
-   if(!blocks.length)throw Error('Questa pagina non è ancora verificata.');
-   const result=await explainStudyPageOnDemandV49({
-    kind:'text',label,sourcePage:page.sourcePage,blocks
-   },{bookTitle,signal:controller.signal});
-   if(controller.signal.aborted)return;
-   const saved=await saveSimplePageV50({bookId,label,text:result.text,bookTitle,incompleteSource:false});
+   const saved=await generateSimple158({bookId,bookTitle,input:simpleInput158(page),signal:controller.signal,force:true});
    if(!controller.signal.aborted&&simpleLabelRef.current===label)setSimple(saved);
   }catch(e){if(simpleLabelRef.current===label)setError(controller.signal.aborted?'Richiesta interrotta. Riprova.':e?.message||'Spiegazione non disponibile.');}
   finally{
@@ -230,7 +225,7 @@ export default function ExplainedReaderV122({book,bookId='',bookTitle='',chapter
     <button type="button" className="sb-explained-back" onClick={()=>onClose?.()}>← Torna al libro</button>
     <button type="button" className="sb-explained-simple" onClick={()=>void explainAgain()}
       disabled={!page.ready||busy||!bookId}
-      title="Genera solo su richiesta; la spiegazione precedente resta memorizzata">
+      title="Rigenera questa pagina; la spiegazione precedente resta memorizzata">
       {busy?'Gemini sta spiegando…':'In parole semplici'}
     </button>
    </div>

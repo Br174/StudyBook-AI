@@ -45,6 +45,7 @@ import {applyApprovedReformulationsV132} from './lib/pageReformulationV132.js';
 import {readReformulationsV132,storeReworkedPdfV132,readReworkedPdfV132,
  catalogReformulationsV132,deleteReformulationsV132} from './lib/reformulationsStoreV132.js';
 import ExplainedReaderV122 from './components/ExplainedReaderV122.jsx';
+import useAutoSimpleV158 from './components/useAutoSimpleV158.js';
 import {GlobalReaderV152,GlobalChoiceV152} from './components/GlobalSynthesisV152.jsx';
 import {prepareGlobalV152,writeGlobalV152,readGlobalV152,readGlobalDraftV152,deleteGlobalV152} from './lib/globalSynthesisV152.js';
 import {rebalanceSavedStudyBookV67,canRebalanceBookV67} from './lib/studyRebalanceV67.js';
@@ -292,7 +293,9 @@ export default function AppV14() {
   );
   const progressPercent = progress.total ? Math.round((progress.done / progress.total) * 100) : 0;
   const currentIncomplete=Boolean(studyBook?.editionsV36&&studyBook.editionsV36.complete!==true&&documentData);
-  const processingBusy146=generating||importing||resumeBusy||Boolean(currentIncomplete)||Boolean(globalJob152);
+  const simple158=useAutoSimpleV158({profileId:activeProfileId,items:libraryItems,blocked:generating||importing||resumeBusy||libraryBusy||Boolean(currentIncomplete)||Boolean(globalJob152)||Boolean(globalPendingRef154.current)||globalLock152.current||queueDispatch146.current||resumeExecutionRef.current,onError:setError});
+  const simpleRunning158=Boolean(simple158.status?.running);
+  const processingBusy146=generating||importing||resumeBusy||Boolean(currentIncomplete)||Boolean(globalJob152)||simpleRunning158;
   const scanLocked146=generating&&documentData?.sourceFormat==='scan';
   const queueCount146=queue146.filter(x=>x.profileId===activeProfileId).length;
   const homeAction=studyHomeAction({
@@ -310,7 +313,7 @@ export default function AppV14() {
     const activeEdition=studyBook?.editionsV36?.complete===false?studyBook.editionsV36:null;
     if(studyBook?.editionsV36?.complete===true&&libraryId===resumeCandidate?.id)return;
     const editions=activeEdition||resumeCandidate?.edition;
-    if(globalJob152||globalLock152.current||globalPendingRef154.current||generating||importing||libraryBusy||openBookLock145.current||resumeExecutionRef.current||resumeBusy||queueDispatch146.current||(!activeEdition&&queueCount146>0&&!queuedPause146&&queue146.some(q=>q.id===resumeCandidate?.id&&q.profileId===activeProfileId))||!editions||editions.complete)return;
+    if(simple158.active.current||globalJob152||globalLock152.current||globalPendingRef154.current||generating||importing||libraryBusy||openBookLock145.current||resumeExecutionRef.current||resumeBusy||queueDispatch146.current||(!activeEdition&&queueCount146>0&&!queuedPause146&&queue146.some(q=>q.id===resumeCandidate?.id&&q.profileId===activeProfileId))||!editions||editions.complete)return;
     const currentKey=activeEdition?libraryId:resumeCandidate?.id;
     // LAB73: saving full-page drafts is actual progress even before final certification.
     const verified=(Number(editions.verifiedChunkVariants)||0)+
@@ -343,7 +346,7 @@ export default function AppV14() {
       // Android can freeze timers or omit a visibility/focus event. Re-arm
       // THIS SAME timer with a slow fallback while hidden or another writer
       // is active. Never send Gemini work until the page is foreground-visible.
-      if(globalJob152||globalLock152.current||globalPendingRef154.current||resumeBusy||generating||importing||libraryBusy||queueDispatch146.current||openBookLock145.current){
+      if(simple158.active.current||globalJob152||globalLock152.current||globalPendingRef154.current||resumeBusy||generating||importing||libraryBusy||queueDispatch146.current||openBookLock145.current){
         schedule(2500);return;
       }
       const recheck=autoResumeRecheckDelayV137(decision,plan,Date.now());
@@ -403,7 +406,7 @@ export default function AppV14() {
     setQueueNotice146('Libro aggiunto alla coda. Il lavoro attuale continua.');
   }
   useEffect(()=>{
-    const candidate=nextQueuedBookV146(queue146,{busy:Boolean(globalJob152)||globalLock152.current||Boolean(globalPendingRef154.current)||generating||importing||libraryBusy||resumeBusy||resumeExecutionRef.current||queueDispatch146.current||openBookLock145.current||queuedPause146,
+    const candidate=nextQueuedBookV146(queue146,{busy:Boolean(simple158.active.current)||simpleRunning158||Boolean(globalJob152)||globalLock152.current||Boolean(globalPendingRef154.current)||generating||importing||libraryBusy||resumeBusy||resumeExecutionRef.current||queueDispatch146.current||openBookLock145.current||queuedPause146,
       activeIncomplete:currentIncomplete||Boolean(resumeCandidate&&!queue146.some(q=>q.id===resumeCandidate.id&&q.profileId===activeProfileId)),profileId:activeProfileId});
     if(!candidate)return;
     // Single existing Gemini runner; no second concurrent generator.
@@ -411,7 +414,7 @@ export default function AppV14() {
     // remains the only scheduled Gemini wake. Acquire ownership before I/O.
     const dispatch=async()=>{
       if(typeof document!=='undefined'&&document.visibilityState==='hidden')return;
-      if(globalLock152.current||globalPendingRef154.current||queueDispatch146.current||resumeExecutionRef.current||openBookLock145.current)return;
+      if(simple158.active.current||globalLock152.current||globalPendingRef154.current||queueDispatch146.current||resumeExecutionRef.current||openBookLock145.current)return;
       queueDispatch146.current=true;
       try{
         const record=await getLibraryBook(candidate.id);
@@ -438,7 +441,7 @@ export default function AppV14() {
     if(typeof document!=='undefined')document.addEventListener('visibilitychange',onVisible);
     void dispatch();
     return()=>{if(typeof document!=='undefined')document.removeEventListener('visibilitychange',onVisible);};
-  },[queue146,queuedPause146,generating,importing,libraryBusy,resumeBusy,currentIncomplete,activeProfileId,resumeCandidate?.id,globalJob152?.id]);
+  },[queue146,queuedPause146,generating,importing,libraryBusy,resumeBusy,currentIncomplete,activeProfileId,resumeCandidate?.id,globalJob152?.id,simpleRunning158]);
   function navigateTo(nextScreen, { replace = false } = {}) {
     if (!nextScreen || nextScreen === activeScreen) return;
     if (!replace) screenHistoryRef.current.push(activeScreen);
@@ -1071,12 +1074,13 @@ export default function AppV14() {
   }
 
   async function removeLibraryItem(id, view = 'all') {
-    if(processingBusy146&&id===libraryId){setError('Il libro in elaborazione non può essere eliminato.');return false;}
+    if(simple158.active.current?.id===id||processingBusy146&&id===libraryId){setError('Il libro in elaborazione non può essere eliminato.');return false;}
     if (libraryBusy) return false;
     setLibraryBusy(true);
     try {
       if (view === 'original' || view === 'processed') await deleteLibraryVersion(id, view);
       else await deleteLibraryBook(id);
+      if(view!=='original')simple158.remove(id);
       if (libraryId === id && view !== 'original') {
         setLibraryId('');
         setStudyBook(null);
@@ -1451,7 +1455,7 @@ export default function AppV14() {
 
   async function createStudyBook(sourceData, sourceName, { fromScanner = false,
     existingLibraryId=null,sourceFileForEpub=null,sourceFileForPdf=null,legacyEditionBackup=null,forceNewDeep152=false } = {}) {
-    if (!sourceData || generating) return null;
+    if (!sourceData || generating || simple158.active.current) return null;
     let generatedDraft = null;
     setGenerating(true);
     setWorkPhase('preparing');
@@ -1585,6 +1589,7 @@ export default function AppV14() {
           return explained;
         }
         const savedId=firstSaved.id;
+        simple158.register(savedId,activeProfileId);
         // A user who reimports a book during an active provider cooldown must
         // not cause an immediate new Gemini request. Keep the checkpoint and
         // let LAB45/LAB137 single foreground scheduler resume at retryAt.
@@ -1769,7 +1774,7 @@ export default function AppV14() {
     setGlobalJob152({...job,busy:false,error,pause,stage154:count===null?'analysis':'write',count154:count,deep153:deep,state:await readGlobalDraftV152(job.id)||job.state});
   }
   async function prepareSequence152(source=documentData,title=fileName,id=libraryId,original=sourceFile,repeat=false){
-    if(globalLock152.current||generating||importing||resumeBusy||resumeExecutionRef.current||queueDispatch146.current||!source||!id)return;
+    if(simple158.active.current||globalLock152.current||generating||importing||resumeBusy||resumeExecutionRef.current||queueDispatch146.current||!source||!id)return;
     globalLock152.current=true;
     const job={source,title,id,original,repeat,busy:true,progress:'Analisi dell’intero libro…',stage154:'analysis'};
     setGlobalJob152(job);
@@ -1782,7 +1787,7 @@ export default function AppV14() {
   }
   async function confirmSequence152(count,deep=true){
     let job=globalJob152;
-    if(!job||globalLock152.current||generating||importing||resumeBusy||resumeExecutionRef.current||queueDispatch146.current)return;
+    if(!job||simple158.active.current||globalLock152.current||generating||importing||resumeBusy||resumeExecutionRef.current||queueDispatch146.current)return;
     if(count===0){
       globalLock152.current=true;
       try{await clearGlobalPending154();setGlobalJob152(null);await createStudyBook(job.source,job.title,{existingLibraryId:job.id,sourceFileForPdf:job.original,sourceFileForEpub:job.original});}
@@ -1943,6 +1948,7 @@ export default function AppV14() {
   }
 
   async function resumeGeminiEditions(record=null){
+    if(simple158.active.current){setStatus('In parole semplici è già in elaborazione.');return;}
     if(generating){
       // LAB127: the existing single runner can be interrupted explicitly,
       // even before the stall timer marks it stuck. Resume is serialized.
@@ -1978,6 +1984,7 @@ export default function AppV14() {
           ' · il libro e i checkpoint sono conservati');
         return;
       }
+      simple158.register(targetId,record?.profileId||activeProfileId);
       resumeExecutionRef.current=true;
       setGenerating(true);setWorkPhase('gemini');setError('');
       let latest=current;
@@ -2876,7 +2883,8 @@ export default function AppV14() {
 
       <input ref={documentFileInputRef} type="file" hidden accept=".pdf,.docx,.epub,.txt,.html,.htm,.rtf,.odt,.md,.markdown,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/epub+zip,application/rtf,application/vnd.oasis.opendocument.text,text/plain,text/html,text/markdown" onChange={handleFile} />
       {error && <div className="error-box sb-global-error">{error}</div>}
-      {(processingBusy146||queueCount146>0)&&<button className="sb-job146" onClick={()=>{setIndependent146(null);navigateTo('studio')}}><strong>{fileName||'Elaborazione in corso'}</strong><span>{progressPercent}% · {queueCount146?queueCount146+' in coda':'Avanzamento'}</span></button>}
+      {((processingBusy146&&!simpleRunning158)||queueCount146>0)&&<button className="sb-job146" onClick={()=>{setIndependent146(null);navigateTo('studio')}}><strong>{fileName||'Elaborazione in corso'}</strong><span>{progressPercent}% · {queueCount146?queueCount146+' in coda':'Avanzamento'}</span></button>}
+      {simple158.status&&<div className="sb-job146" role="status" style={{display:'block',whiteSpace:'normal'}}><strong>{simple158.status.title} · In parole semplici</strong><span style={{display:'block'}}>{simple158.status.done}/{simple158.status.total} pagine · {simple158.status.running?'Elaborazione automatica':simple158.status.complete?'Completato':'In attesa'}</span><progress max={Math.max(1,simple158.status.total||0)} value={simple158.status.done||0} style={{width:'100%'}}/>{simple158.status.error&&<><small>{simple158.status.error}</small><button type="button" onClick={()=>simple158.retry(simple158.status.bookId)}>Riprendi</button></>}{simple158.status.complete&&simple158.status.unreadable?.length>0&&<small> Pagine senza testo disponibile: {simple158.status.unreadable.join(', ')}</small>}</div>}
       {queueNotice146&&<div role="status" className="sb-job146">{queueNotice146}<button onClick={()=>setQueueNotice146('')}>×</button></div>}
       {queuedPause146&&<button className="sb-job146" onClick={()=>setQueuedPause146(false)}>Riprova coda salvata</button>}
 

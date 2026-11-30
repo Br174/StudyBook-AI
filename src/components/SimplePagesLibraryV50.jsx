@@ -4,20 +4,21 @@ import {listSimplePagesV50} from '../lib/simplePagesStoreV50.js';
 import {exportSavedSimplePagesPdfV50} from '../lib/exportSimplePagesV50.js';
 export default function SimplePagesLibraryV50({items=[]}){
   const [books,setBooks]=useState([]),[selected,setSelected]=useState('');
-  const [pages,setPages]=useState([]),[error,setError]=useState(''),[busy,setBusy]=useState(false);
+  const [pages,setPages]=useState([]),[error,setError]=useState(''),[busy,setBusy]=useState(false),[revision,setRevision]=useState(0);
+  useEffect(()=>{let timer;const saved=()=>{clearTimeout(timer);timer=setTimeout(()=>setRevision(n=>n+1),300);};window.addEventListener('studybook-simple-saved',saved);return()=>{clearTimeout(timer);window.removeEventListener('studybook-simple-saved',saved);};},[]);
   useEffect(()=>{
     let active=true;
     void Promise.all(items.map(async b=>({id:b.id,title:b.fileName||'StudyBook',count:(await listSimplePagesV50(b.id)).length})))
       .then(list=>{if(active)setBooks(list.filter(x=>x.count));})
       .catch(e=>{if(active)setError(e.message);});
     return ()=>{active=false;};
-  },[items]);
+  },[items,revision]);
   useEffect(()=>{
-    let active=true;setPages([]);setError('');
+    let active=true;setError('');if(!selected)setPages([]);
     if(selected)void listSimplePagesV50(selected).then(rows=>{if(active)setPages(rows);})
       .catch(e=>{if(active)setError(e.message);});
     return ()=>{active=false;};
-  },[selected]);
+  },[selected,revision]);
   const selectedBook=books.find(b=>b.id===selected);
   async function pdf(selectedPages){
     setBusy(true);setError('');
@@ -36,6 +37,7 @@ export default function SimplePagesLibraryV50({items=[]}){
       <h2>{selectedBook?.title||'Libro'} · In parole semplici</h2>
       {pages.length>0&&<button type="button" className="sb-simple-library-export" disabled={busy}
         onClick={()=>void pdf(pages)}>Esporta tutte le pagine in PDF</button>}
+      {pages.some(p=>String(p.label).includes(' · Sintesi generale'))&&pages.some(p=>!String(p.label).includes(' · Sintesi generale'))&&<button type="button" className="sb-simple-library-export" disabled={busy} onClick={()=>void pdf(pages.filter(p=>!String(p.label).includes(' · Sintesi generale')))}>PDF completo dal riassunto al 50%</button>}
       {pages.map(p=><details className="sb-simple-library-page" key={p.key}>
         <summary>Pagina {p.label} · {new Date(p.savedAt).toLocaleDateString('it-IT')}</summary>
         <article style={{whiteSpace:'pre-wrap'}}>{p.text}</article>
