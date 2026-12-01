@@ -1,0 +1,14 @@
+{
+  "name": "studybook-ai-simple160",
+  "main": "./worker/simple160.js",
+  "compatibility_date": "2026-09-14",
+  "vars": {
+    "AI_API_URL": "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
+    "AI_MODEL": "gemini-3.5-flash-lite"
+  },
+  "secrets": {
+    "required": [
+      "AI_API_KEY"
+    ]
+  }
+}

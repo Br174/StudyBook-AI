@@ -9,7 +9,7 @@ const RESPONSE_FORMAT={type:'json_schema',json_schema:{
   schema:{type:'object',properties:{explanation:{type:'string'}},
     additionalProperties:false,required:['explanation']},
 }};
-const SYSTEM=[
+export const SYSTEM=[
   'Sei StudyBook AI. Spiega in italiano con PAROLE PIU SEMPLICI POSSIBILI.',
   'Il lettore e una persona intelligente ma non conosce la materia.',
   'Spiega l INTERA pagina ridotta che lo studente sta guardando adesso.',

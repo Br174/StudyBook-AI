@@ -7,6 +7,7 @@ import {readSimplePageV50,saveSimplePageV50,listSimplePagesV50} from './simplePa
 import {explainStudyPageOnDemandV49} from './pageSimpleV49.js';
 import {readGeminiPause,quotaDisplayV36} from './geminiQuotaControllerV36.js';
 const running=new Map();let tail=Promise.resolve();
+export function queueSimpleRequest160(work){const task=tail.catch(()=>{}).then(work);tail=task.catch(()=>{});return task;}
 export function simpleInput158(sheet){
  const blocks=(sheet?.rows||[]).filter(x=>['paragraph','chapter-title','section-title'].includes(x.kind)&&String(x.text||'').trim()).map(x=>({kind:x.kind,text:String(x.text),editionPending:false}));
  const text=blocks.map(x=>x.text.trim()).join('\n\n');
@@ -32,7 +33,7 @@ export async function generateSimple158({bookId,bookTitle,input,signal,force=fal
  if(!input)throw Error('Pagina del riassunto al 50% non disponibile.');
  const label=input.label,key=JSON.stringify([bookId,label]);
  if(running.has(key)){try{const previous=await running.get(key);if(matchesSimple158(previous,input))return previous;}catch(e){if(signal?.aborted)throw e;}}
- const task=tail.catch(()=>{}).then(async()=>{
+ const task=queueSimpleRequest160(async()=>{
   if(signal?.aborted)throw Error('Richiesta interrotta.');
   if(!force){const prior=await readSimplePageV50(bookId,label);if(matchesSimple158(prior,input))return prior;}
   const parts=[];
@@ -47,7 +48,7 @@ export async function generateSimple158({bookId,bookTitle,input,signal,force=fal
   const text=input.unreadable?'Questa pagina non contiene testo disponibile da semplificare.':parts.join('\n\n');
   return saveSimplePageV50({bookId,label,text,bookTitle,incompleteSource:input.unreadable,sourceText158:input.text,headings159:input.headings,source:input.unreadable?'no-text':'gemini-manual'});
  });
- running.set(key,task);tail=task.catch(()=>{});
+ running.set(key,task);
  try{return await task;}finally{if(running.get(key)===task)running.delete(key);}
 }
 export async function runAutoSimple158(record,{signal,onProgress=()=>{},request=explainStudyPageOnDemandV49,readPause=readGeminiPause,plan=planSimple158}={}){

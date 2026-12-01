@@ -5,7 +5,7 @@ import {isExplainedBookV122} from '../lib/explainedViewV122.js';
 import {listSimplePagesV50,restoreSimpleEdition159} from '../lib/simplePagesStoreV50.js';
 import {loadResumeState,saveResumeState,deleteResumeState} from '../lib/resumeStore.js';
 import {simpleBaselineKey159} from '../lib/manualStopV159.js';
-import {runAutoSimple158} from '../lib/autoSimpleV158.js';
+import {runAutoSimple160} from '../lib/autoSimpleV160.js';
 const key='studybook:auto-simple158';
 function load(){try{const rows=JSON.parse(localStorage.getItem(key)||'[]');return Array.isArray(rows)?rows.filter(x=>x.id&&x.profileId):[];}catch{return [];}}
 function save(rows){localStorage.setItem(key,JSON.stringify(rows));}
@@ -59,7 +59,7 @@ export default function useAutoSimpleV158({profileId,items,blocked,onError}){
      if(!await loadResumeState(simpleBaselineKey159(job.id))){const rows=await listSimplePagesV50(job.id);if(!await saveResumeState(simpleBaselineKey159(job.id),{rows}))throw Error('Backup delle spiegazioni precedenti non disponibile.');}
      if(controller.signal.aborted)return;
      setStatus({bookId:job.id,title:record.fileName,running:true,done:0,total:0,unreadable:[]});
-     const result=await runAutoSimple158(record,{signal:controller.signal,onProgress:p=>{if(mounted.current)setStatus({...p,running:true});}});
+     const result=await runAutoSimple160(record,{signal:controller.signal,adaptive:job.adaptive160,onAdaptive:adaptive160=>{update(rows=>rows.map(x=>x.id===job.id?{...x,adaptive160}:x));},onProgress:p=>{if(mounted.current)setStatus({...p,running:true});}});
      if(controller.signal.aborted)return;
      update(rows=>rows.map(x=>x.id===job.id?{...x,done:true,retryAt:0,userPaused159:false}:x));
      await deleteResumeState(simpleBaselineKey159(job.id));
@@ -68,8 +68,8 @@ export default function useAutoSimpleV158({profileId,items,blocked,onError}){
    }catch(e){
     if(controller.signal.aborted||!selected)return;
     const pause=e.pause||await readGeminiPause().catch(()=>null);
-    const permanent=pause?.automatic===false;
-    const retryAt=Date.parse(pause?.retryAt||'')||Date.now()+Math.min(300000,60000*(1+(selected.attempts||0)));
+    const permanent=pause?.automatic===false||['AI_NOT_CONFIGURED','NOT_FOUND','HTTP_404','HTTP_401','HTTP_403'].includes(e.code);
+    const retryAt=Date.parse(pause?.retryAt||'')||Date.now()+Math.min(120000,30000*(1+(selected.attempts||0)));
     try{update(rows=>rows.map(x=>x.id===selected.id?{...x,retryAt,manual:permanent,attempts:(x.attempts||0)+1}:x));}catch(err){onError?.(err.message);}
     if(mounted.current)setStatus(old=>({...old,bookId:selected.id,running:false,error:pause?quotaDisplayV36(pause):e.message,retryAt:permanent?null:retryAt}));
    }finally{

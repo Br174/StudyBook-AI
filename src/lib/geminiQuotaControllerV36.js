@@ -98,3 +98,10 @@ export function quotaDisplayV36(pause){
   const attempt=Number(pause.attempts)>1?' · Tentativo '+Number(pause.attempts):'';
   return name+'; nuova prova dal '+stamp+' ('+source+')'+attempt+'.';
 }
+
+// A real successful simple request clears only a previously expired estimated overload.
+// Never clear real provider deadlines, billing, or an active shared pause.
+export async function resetExpiredSimpleOverload160(now=Date.now()){
+ const saved=await loadResumeState(KEY);
+ if(saved?.automatic&&saved.estimated&&saved.kind==='overload'&&Date.parse(saved.retryAt||'')<=now)await deleteResumeState(KEY);
+}
