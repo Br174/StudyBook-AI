@@ -1,4 +1,5 @@
 import {useEffect,useRef,useState} from 'react';
+import {useCompletionNoticeV161} from './useCompletionNoticeV161.js';
 import {getLibraryBook} from '../lib/library.js';
 import {readGeminiPause,quotaDisplayV36} from '../lib/geminiQuotaControllerV36.js';
 import {isExplainedBookV122} from '../lib/explainedViewV122.js';
@@ -13,6 +14,7 @@ function load(){try{const rows=JSON.parse(localStorage.getItem(key)||'[]');retur
 function save(rows){localStorage.setItem(key,JSON.stringify(rows));}
 export default function useAutoSimpleV158({profileId,items,blocked,onError}){
  const [jobs,setJobs]=useState(load),[status,setStatus]=useState(null),[tick,wake]=useState(0);
+ useCompletionNoticeV161(status,setStatus);
  const active=useRef(null),blockedRef=useRef(blocked),mounted=useRef(true);
  blockedRef.current=blocked;
  function update(fn){const old=load(),next=fn(old);if(next===old)return;save(next);if(mounted.current)setJobs(next);}
