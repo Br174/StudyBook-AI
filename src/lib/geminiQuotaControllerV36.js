@@ -1,5 +1,5 @@
 // LAB36: shared free-tier Gemini cooldown persisted in the EXISTING resumeStore.
-import {loadResumeState,saveResumeState,deleteResumeState} from './resumeStore.js';
+import {loadResumeState,saveResumeState,deleteResumeState,deleteResumeStateIf160} from './resumeStore.js';
 import {isShortGlobalPauseV155,shortGlobalSecondsV155,normalizeGlobalPauseV155} from './globalQuotaV155.js';
 // The old 3.6 Flash cooldown must not lock the new free model family.
 const KEY='lab36-gemini-free-tier-quota-free-family-v2';
@@ -102,6 +102,5 @@ export function quotaDisplayV36(pause){
 // A real successful simple request clears only a previously expired estimated overload.
 // Never clear real provider deadlines, billing, or an active shared pause.
 export async function resetExpiredSimpleOverload160(now=Date.now()){
- const saved=await loadResumeState(KEY);
- if(saved?.automatic&&saved.estimated&&saved.kind==='overload'&&Date.parse(saved.retryAt||'')<=now)await deleteResumeState(KEY);
+ await deleteResumeStateIf160(KEY,saved=>saved?.automatic&&saved.estimated&&saved.kind==='overload'&&Date.parse(saved.retryAt||'')<=now);
 }

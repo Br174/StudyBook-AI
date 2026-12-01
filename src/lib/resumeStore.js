@@ -260,3 +260,12 @@ export async function clearStudyParagraphs(signature) {
   } catch { return false; }
   finally { db?.close(); }
 }
+
+export async function deleteResumeStateIf160(signature,predicate){
+ let db;
+ try{db=await openDb();await new Promise((resolve,reject)=>{
+  const tx=db.transaction(STORE,'readwrite'),s=tx.objectStore(STORE),get=s.get(signature);
+  get.onsuccess=()=>{if(get.result&&predicate(get.result.state))s.delete(signature);};
+  tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error);
+ });}catch{}finally{db?.close();}
+}

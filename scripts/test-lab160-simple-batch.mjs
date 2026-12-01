@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import 'fake-indexeddb/auto';
 import {planBatches160,validBatchAnswers160,adaptSimple160} from '../src/lib/simpleBatchPolicyV160.js';
-import {handleSimple160} from '../worker/simple160.js';
+import worker,{handleSimple160} from '../worker/simple160.js';
+import {registerGeminiPause,readGeminiPause,resetExpiredSimpleOverload160,clearGeminiPause} from '../src/lib/geminiQuotaControllerV36.js';
 import {runAutoSimple160} from '../src/lib/autoSimpleV160.js';
 import {saveSimplePageV50,listSimplePagesV50} from '../src/lib/simplePagesStoreV50.js';
 const pages=Array.from({length:55},(_,i)=>({label:String(i+1),text:'Testo già ridotto della pagina '+(i+1)+'. '+('La norma giuridica regola i rapporti tra persone. '.repeat(15)),reserved:i===47}));
@@ -14,6 +15,7 @@ const url='https://test/api/page-simple/batch/v160',env={AI_API_KEY:'fake'};
 let calls=0;
 const provider=async(url,opts)=>{calls++;const data=JSON.parse(opts.body);const input=JSON.parse(data.messages[1].content);assert.equal(input.pages[0].verifiedStudyText,pages[0].text);return Response.json({choices:[{message:{content:JSON.stringify({pages:input.pages.map(valid)})}}]});};
 let res=await handleSimple160(new Request(url,{method:'HEAD'}),env,provider);assert.equal(res.status,405);assert.equal(calls,0);
+const savedFetch=globalThis.fetch;try{globalThis.fetch=provider;const wrapped=await worker.fetch(new Request(url,{method:'POST',body:JSON.stringify({pages:plan[0]})}),env,{waitUntil(){}});assert.equal(wrapped.status,200);assert.equal(calls,1);}finally{globalThis.fetch=savedFetch;}calls=0;
 res=await handleSimple160(new Request(url,{method:'POST',body:JSON.stringify({pages:plan[0]})}),env,provider);assert.equal(res.status,200);assert.equal((await res.json()).pages.length,plan[0].length);assert.equal(calls,1);
 res=await handleSimple160(new Request(url,{method:'POST',body:JSON.stringify({pages:plan[0]})}),env,async()=>Response.json({error:{status:'UNAVAILABLE'}},{status:503,headers:{'Retry-After':'90'}}));assert.equal(res.status,503);assert.equal((await res.json()).quota.estimated,false);assert.equal(res.headers.get('Retry-After'),'90');
 const id='lab160-resume',rec={id,studyBook:{},fileName:'Test'};
@@ -26,4 +28,6 @@ const result=await runAutoSimple160(rec,options);assert.equal(result.done,55);as
 const second={id:'lab160-partial',studyBook:{},fileName:'Test'};let last=[],singles=[];
 const out=await runAutoSimple160(second,{plan:async()=>pages.slice(0,12),readPause:async()=>null,requestBatch:async group=>{last.push(...group.map(x=>x.label));return new Map(group.filter(x=>x.label!=='2').map(x=>[x.label,valid(x).explanation]));},requestSingle:async p=>{singles.push(p.label);return {text:'Spiegazione individuale valida della pagina '+p.label};}});
 assert.equal(out.done,12);assert.deepEqual(singles,['2']);assert.ok(last.includes('12'));assert.equal(last.filter(x=>x==='1').length,1);
+await registerGeminiPause({kind:'overload',automatic:true,estimated:false,retryAfterSeconds:90});await resetExpiredSimpleOverload160();assert.ok(await readGeminiPause());await clearGeminiPause();
+await registerGeminiPause({kind:'overload',automatic:true,estimated:true,retryAfterSeconds:30},{now:Date.now()-600000});await resetExpiredSimpleOverload160();assert.equal(await readGeminiPause(),null);
 console.log('LAB160 PASS: '+plan.length+' planned groups / 55 pages; 2000 page planning, 47/55 checkpoint recovery, provider Retry-After, partial response and isolated repair (mocked Gemini).');

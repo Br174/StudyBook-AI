@@ -113,7 +113,8 @@ jobs:
           npx wrangler deploy --config wrangler.simple160.jsonc --secrets-file "$secrets_file"
           curl -sS --max-time 20 -I "$VITE_NATIVE_SIMPLE160_BASE/api/page-simple/batch/v160" > "$headers"
           grep -Ei '^HTTP/[^ ]+ 405' "$headers"
-          grep -Eiq '^X-StudyBook-Simple-Contract:[[:space:]]*lab160-simple-batch-v1[[:space:]]*
+          grep -Eiq '^X-StudyBook-Simple-Contract:[[:space:]]*lab160-simple-batch-v1[[:space:]]*$' "$headers"
+      - name: Compile isolated Android application
         run: |
           set -euo pipefail
           npm install --ignore-scripts --no-audit --no-fund

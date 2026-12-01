@@ -38,4 +38,4 @@ export async function handleSimple160(req,env={},upstreamFetch=fetch){
  }catch{return reply(controller.signal.aborted?504:502,{code:controller.signal.aborted?'AI_PROVIDER_TIMEOUT':'AI_PROVIDER_NETWORK'});}
  finally{clearTimeout(timer);req.signal?.removeEventListener('abort',abort);}
 }
-export default {fetch:handleSimple160};
+export default {fetch(request,env){return handleSimple160(request,env);}};
