@@ -367,7 +367,7 @@ export default function AppV14() {
       // Prefer loaded source when available. Otherwise rehydrate the last
       // authoritative IndexedDB checkpoint before attempting the provider.
       const job=activeEdition&&documentData&&libraryId?
-        resumeGeminiEditions():resumeFromHome({auto:true});
+        resumeGeminiEditions(null,{auto:true}):resumeFromHome({auto:true});
       void Promise.resolve(job).catch(error=>{
         setError(error?.message||'Ripresa automatica da verificare. Il checkpoint è conservato.');
       });
@@ -413,7 +413,7 @@ export default function AppV14() {
     setQueueNotice146('Libro aggiunto alla coda. Il lavoro attuale continua.');
   }
   useEffect(()=>{
-    const candidate=nextQueuedBookV146(queue146,{busy:Boolean(simple158.active.current)||simpleRunning158||Boolean(globalJob152)||globalLock152.current||Boolean(globalPendingRef154.current)||generating||importing||libraryBusy||resumeBusy||resumeExecutionRef.current||queueDispatch146.current||openBookLock145.current||queuedPause146,
+    const candidate=nextQueuedBookV146(queue146.filter(q=>!pausedDeep159(q.id)),{busy:Boolean(simple158.active.current)||simpleRunning158||Boolean(globalJob152)||globalLock152.current||Boolean(globalPendingRef154.current)||generating||importing||libraryBusy||resumeBusy||resumeExecutionRef.current||queueDispatch146.current||openBookLock145.current||queuedPause146,
       activeIncomplete:currentIncomplete&&!pausedCurrent159||Boolean(resumeCandidate&&!pausedDeep159(resumeCandidate.id)&&!queue146.some(q=>q.id===resumeCandidate.id&&q.profileId===activeProfileId)),profileId:activeProfileId});
     if(!candidate)return;
     // Single existing Gemini runner; no second concurrent generator.
@@ -425,6 +425,7 @@ export default function AppV14() {
       queueDispatch146.current=true;
       try{
         const record=await getLibraryBook(candidate.id);
+        if(pausedDeep159(candidate.id))return;
         if(!record||record.profileId!==candidate.profileId||!record.sourceData?.chapters?.length){
           setQueue146(q=>removeQueuedBookV146(q,candidate));return;
         }
@@ -432,7 +433,7 @@ export default function AppV14() {
           setLibraryId(record.id);setFileName(record.fileName);setSourceFile(record.originalFile||null);
           setDocumentData(record.sourceData);setStudyBook(record.studyBook||null);
           setOriginalRecord(null);setOriginalReading(false);setSelectedChapter(0);
-          if(record.studyBook?.editionsV36){if(pausedDeep159(record.id))return;await resumeGeminiEditions(record);}
+          if(record.studyBook?.editionsV36){if(pausedDeep159(record.id))return;await resumeGeminiEditions(record,{auto:true});}
           else await createStudyBook(record.sourceData,record.fileName,{existingLibraryId:record.id,sourceFileForPdf:record.originalFile,sourceFileForEpub:record.originalFile});
           const stored=await getLibraryBook(record.id);
           if(!stored?.studyBook?.editionsV36){setQueuedPause146(true);setQueueNotice146('Elaborazione in coda non avviata: originale conservato.');return;}
@@ -1481,7 +1482,7 @@ export default function AppV14() {
     if(deepStop159.current)throw Error('Interruzione già in corso.');
     const id=deepRun159.current?.id||(currentIncomplete?libraryId:resumeCandidate?.id);
     if(!id)throw Error('Identità del libro non disponibile.');
-    setPausedDeep159(id,true);setStopRevision159(n=>n+1);restartRequestedRef.current=false;
+    setPausedDeep159(id,true);setQueue146(q=>q.filter(x=>x.id!==id));setStopRevision159(n=>n+1);restartRequestedRef.current=false;
     const promise=new Promise((resolve,reject)=>{deepStop159.current={id,mode,resolve,reject};});
     geminiAbortRef.current?.abort();
     if(!deepRun159.current)await finishDeepStop159();
@@ -1821,6 +1822,7 @@ export default function AppV14() {
   }
   async function stopGlobal159(mode){
     if(!globalJob152||globalStop159.current)throw Error('Sintesi non disponibile per l’interruzione.');
+    setPausedDeep159('global162:'+globalJob152.id,true);
     const p=new Promise((resolve,reject)=>{globalStop159.current={mode,resolve,reject};});
     if(globalRun159.current)globalRun159.current.abort();
     else await finishGlobalStop159(globalJob152,globalJob152.stage154==='analysis'?null:globalJob152.count154??null,globalJob152.deep153??!globalJob152.repeat);
@@ -1837,6 +1839,7 @@ export default function AppV14() {
   }
   async function prepareSequence152(source=documentData,title=fileName,id=libraryId,original=sourceFile,repeat=false){
     if(simple158.active.current||globalLock152.current||generating||importing||resumeBusy||resumeExecutionRef.current||queueDispatch146.current||!source||!id)return;
+    setPausedDeep159('global162:'+id,false);
     globalLock152.current=true;
     const job={source,title,id,original,repeat,busy:true,progress:'Analisi dell’intero libro…',stage154:'analysis'};
     setGlobalJob152(job);
@@ -1853,7 +1856,8 @@ export default function AppV14() {
   }
   async function confirmSequence152(count,deep=true){
     let job=globalJob152;
-    if(!job||simple158.active.current||globalLock152.current||generating||importing||resumeBusy||resumeExecutionRef.current||queueDispatch146.current)return;
+    if(!job||globalStop159.current||simple158.active.current||globalLock152.current||generating||importing||resumeBusy||resumeExecutionRef.current||queueDispatch146.current)return;
+    setPausedDeep159('global162:'+job.id,false);
     if(count===0){
       globalLock152.current=true;
       try{await clearGlobalPending154();setGlobalJob152(null);await createStudyBook(job.source,job.title,{existingLibraryId:job.id,sourceFileForPdf:job.original,sourceFileForEpub:job.original});}
@@ -1905,9 +1909,10 @@ export default function AppV14() {
       const state=await readGlobalDraftV152(pending.id);
       if(!live)return;
       globalPendingRef154.current=pending;
-      const pause=pending.manual159?null:await readGeminiPause({globalSynthesis:true})||normalizeGlobalPauseV155(pending.pause);
+      const manual162=pending.manual159||pausedDeep159('global162:'+pending.id);
+       const pause=manual162?null:await readGeminiPause({globalSynthesis:true})||normalizeGlobalPauseV155(pending.pause);
       if(!live)return;
-      setGlobalJob152({id:pending.id,source:record.sourceData,title:record.fileName,original:record.originalFile,repeat:pending.repeat,busy:false,state,pause,error:pending.manual159?'Elaborazione sospesa volontariamente. Riprendi quando desideri.':globalPauseErrorV154(pause).message,stage154:pending.count===null?'analysis':'write',count154:pending.count,deep153:pending.deep});
+      setGlobalJob152({id:pending.id,source:record.sourceData,title:record.fileName,original:record.originalFile,repeat:pending.repeat,busy:false,state,pause,error:manual162?'Elaborazione sospesa volontariamente. Riprendi quando desideri.':globalPauseErrorV154(pause).message,stage154:pending.count===null?'analysis':'write',count154:pending.count,deep153:pending.deep});
     })().catch(()=>{}).finally(()=>{globalLock152.current=false;});
     return()=>{live=false;};
   },[activeProfileId,generating,importing,resumeBusy,libraryBusy,globalJob152?.id]);
@@ -1917,7 +1922,7 @@ export default function AppV14() {
     const wake=scheduleGlobalWakeV154(job.pause,{
       visible:()=>typeof document==='undefined'||document.visibilityState!=='hidden',
       busy:()=>globalLock152.current||generating||importing||libraryBusy||resumeBusy||resumeExecutionRef.current||queueDispatch146.current||openBookLock145.current,
-      resume:()=>confirmSequence152(null,job.deep153??!job.repeat)
+      resume:()=>{if(!globalStop159.current&&!pausedDeep159('global162:'+job.id)&&!globalPendingRef154.current?.manual159)void confirmSequence152(null,job.deep153??!job.repeat);}
     });
     wake.start();
     document.addEventListener('visibilitychange',wake.wake);
@@ -2018,7 +2023,7 @@ export default function AppV14() {
     }
   }
 
-  async function resumeGeminiEditions(record=null){
+  async function resumeGeminiEditions(record=null,{auto=false}={}){
     if(simple158.active.current){setStatus('In parole semplici è già in elaborazione.');return;}
     if(generating){
       // LAB127: the existing single runner can be interrupted explicitly,
@@ -2032,6 +2037,7 @@ export default function AppV14() {
     const targetSource=record?.sourceData||documentData;
     const targetName=record?.fileName||fileName;
     const targetId=record?.id||libraryId;
+    if(auto&&pausedDeep159(targetId))return;
     if(targetId)setPausedDeep159(targetId,false);setStopRevision159(n=>n+1);
     // LAB142 migration: the old EPUB six-version runner can NEVER resume
     // and publish more outdated levels. Preserve the old checkpoint as a
@@ -2235,7 +2241,7 @@ export default function AppV14() {
       // Gemini run owns generating/workPhase independently, so the button
       // cannot cycle between two labels while a request is pending.
       setResumeBusy(false);
-      void resumeGeminiEditions(record).catch(error=>{
+      void resumeGeminiEditions(record,{auto}).catch(error=>{
         setError(error?.message||'Ripresa Gemini non riuscita. I checkpoint restano conservati.');
       });
     }finally{setResumeBusy(false);}
@@ -2959,9 +2965,8 @@ export default function AppV14() {
 
       <input ref={documentFileInputRef} type="file" hidden accept=".pdf,.docx,.epub,.txt,.html,.htm,.rtf,.odt,.md,.markdown,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/epub+zip,application/rtf,application/vnd.oasis.opendocument.text,text/plain,text/html,text/markdown" onChange={handleFile} />
       {error && <div className="error-box sb-global-error">{error}</div>}
-      {((processingBusy146&&!simpleRunning158)||queueCount146>0)&&<button className="sb-job146" onClick={()=>{setIndependent146(null);navigateTo('studio')}}><strong>{fileName||'Elaborazione in corso'}</strong><span>{progressPercent}% · {queueCount146?queueCount146+' in coda':'Avanzamento'}</span></button>}
-      {!globalJob152&&!simpleRunning158&&(generating||currentIncomplete&&!pausedCurrent159||resumeCandidate&&!pausedDeep159(resumeCandidate.id))&&<div className="sb-stop-float159"><StopWork159 label="Riassunto al 50%" onStop={stopDeep159}/></div>}
-      {simple158.status&&<div className="sb-job146" role="status" style={{display:'block',whiteSpace:'normal'}}><strong>{simple158.status.title} · In parole semplici</strong><span style={{display:'block'}}>{simple158.status.done}/{simple158.status.total} pagine · {simple158.status.running?'Elaborazione automatica':simple158.status.complete?'Completato':'In attesa'}</span><progress max={Math.max(1,simple158.status.total||0)} value={simple158.status.done||0} style={{width:'100%'}}/>{Number.isFinite(simple158.status.plannedRequests)&&<small>Blocchi · {simple158.status.requests||0}/{simple158.status.plannedRequests} stimati nella ripresa</small>}{!simple158.status.complete&&!simple158.status.suspended&&<div className="sb-stop-float159"><StopWork159 label="In parole semplici" onStop={mode=>simple158.stop(simple158.status.bookId,mode)}/></div>} {simple158.status.error&&<><small>{simple158.status.error}</small><button type="button" onClick={()=>simple158.retry(simple158.status.bookId)}>Riprendi</button></>}{simple158.status.complete&&simple158.status.unreadable?.length>0&&<small> Pagine senza testo disponibile: {simple158.status.unreadable.join(', ')}</small>}</div>}
+      {((processingBusy146&&!simpleRunning158)||queueCount146>0||(!globalJob152&&!simpleRunning158&&(currentIncomplete||resumeCandidate)))&&<div className="sb-job146" style={{display:'block',whiteSpace:'normal'}}><strong>{deepRun159.current?.id?libraryItems.find(x=>x.id===deepRun159.current.id)?.fileName||fileName:currentIncomplete?fileName:resumeCandidate?.fileName||fileName||'Elaborazione in corso'}</strong><span style={{display:'block'}}>{progressPercent}% · {queueCount146?queueCount146+' in coda':'Avanzamento'}</span><button type="button" onClick={()=>{setIndependent146(null);navigateTo('studio')}}>Apri Studio</button>{!globalJob152&&!simpleRunning158&&(generating||currentIncomplete&&!pausedCurrent159||resumeCandidate&&!pausedDeep159(resumeCandidate.id))&&<div style={{marginTop:8}}><StopWork159 label="Riassunto al 50%" onStop={stopDeep159}/></div>}{!generating&&!globalJob152&&!simpleRunning158&&((currentIncomplete&&pausedCurrent159)||(!currentIncomplete&&resumeCandidate&&pausedDeep159(resumeCandidate.id)))&&<button type="button" onClick={()=>void resumeFromHome()}>Riprendi elaborazione</button>}</div>
+      {simple158.status&&<div className="sb-job146" role="status" style={{display:'block',whiteSpace:'normal'}}><strong>{simple158.status.title} · In parole semplici</strong><span style={{display:'block'}}>{simple158.status.done??0}/{simple158.status.total??0} pagine · {simple158.status.running?'Elaborazione automatica':simple158.status.complete?'Completato':simple158.status.discarded162?'Elaborazione eliminata':simple158.status.suspended?'Sospeso volontariamente':'In attesa'}</span><progress max={Math.max(1,simple158.status.total||0)} value={simple158.status.done||0} style={{width:'100%'}}/>{Number.isFinite(simple158.status.plannedRequests)&&<small>Blocchi · {simple158.status.requests||0}/{simple158.status.plannedRequests} stimati nella ripresa</small>}{!simple158.status.complete&&!simple158.status.suspended&&<div style={{marginTop:8}}><StopWork159 key={simple158.status.bookId} label="In parole semplici" title={simple158.status.title} done={simple158.status.done} total={simple158.status.total} onStop={mode=>simple158.stop(simple158.status.bookId,mode)}/></div>} {simple158.status.error&&<><small>{simple158.status.error}</small>{simple158.status.stopError162?<button type="button" onClick={()=>simple158.stop(simple158.status.bookId,simple158.status.stopError162).catch(e=>setError(e.message))}>Riprova interruzione</button>:<button type="button" onClick={()=>simple158.retry(simple158.status.bookId)}>{simple158.status.discarded162?'Ricomincia elaborazione':'Riprendi elaborazione'}</button>}</>}{simple158.status.complete&&simple158.status.unreadable?.length>0&&<small> Pagine senza testo disponibile: {simple158.status.unreadable.join(', ')}</small>}</div>}
       {queueNotice146&&<div role="status" className="sb-job146">{queueNotice146}<button onClick={()=>setQueueNotice146('')}>×</button></div>}
       {queuedPause146&&<button className="sb-job146" onClick={()=>setQueuedPause146(false)}>Riprova coda salvata</button>}
 
