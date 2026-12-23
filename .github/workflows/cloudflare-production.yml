@@ -16,6 +16,7 @@ on:
       - 'scripts/StudyBookCloudflare.mjs'
       - '.motorlab/**'
       - '.codex/hooks/motorlab_boot.py'
+      - '.codex/hooks/motorlab_pollicino.py'
       - 'scripts/motorlab-active-guard.mjs'
       - '.github/workflows/motorlab-active-family.yml'
 
