@@ -15,6 +15,7 @@ on:
       - 'scripts/test-cloudflare-preview-workflow.mjs'
       - 'scripts/StudyBookCloudflare.mjs'
       - '.motorlab/**'
+      - '.codex/hooks/motorlab_boot.py'
       - 'scripts/motorlab-active-guard.mjs'
       - '.github/workflows/motorlab-active-family.yml'
 
